@@ -1,0 +1,14 @@
+[project]
+name = "fatag"
+version = "0.1.0"
+description = "Stuck-at fault simulation and D-algorithm ATPG for ISCAS'85 circuits"
+requires-python = ">=3.10"
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[tool.setuptools]
+packages = ["fatag"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
