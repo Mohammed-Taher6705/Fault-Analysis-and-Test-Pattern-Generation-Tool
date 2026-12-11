@@ -11,8 +11,9 @@ import re
 from collections import deque
 from collections.abc import Iterator
 from dataclasses import dataclass
+from pathlib import Path
 
-from fatag.model import GateType, NetlistError
+from fatag.model import Circuit, Gate, GateType, Net, NetlistError
 
 # ---------------------------------------------------------------------------
 # Tokenizer
@@ -331,3 +332,68 @@ def _loop_error(
     loop = loop[first:] + loop[:first]  # start at the smallest line
     names = " -> ".join(gates[k].net for k in [*loop, loop[0]])
     return NetlistError("E07", gates[loop[0]].line_no, f"combinational loop: {names}")
+
+
+# ---------------------------------------------------------------------------
+# Circuit graph: ids, fan-in, fan-out, PO flags
+# ---------------------------------------------------------------------------
+
+
+def build_circuit(
+    name: str, statements: list[Statement], order: list[Statement]
+) -> Circuit:
+    """Turn checked statements into a Circuit that uses integer ids.
+
+    Net ids: PIs first in declared INPUT order, then gate outputs in file
+    order. Gate ids: file order. `order` is the result of topological_order.
+    """
+    pi_stmts = [s for s in statements if s.kind == INPUT]
+    gate_stmts = [s for s in statements if s.kind == GATE]
+
+    # Pass 1: give every net an id (forward references need all ids first).
+    nets = [
+        Net(id=i, name=s.net, driver=None, is_pi=True) for i, s in enumerate(pi_stmts)
+    ]
+    for gate_id, s in enumerate(gate_stmts):
+        nets.append(Net(id=len(nets), name=s.net, driver=gate_id))
+    net_by_name = {net.name: net.id for net in nets}
+
+    # Pass 2: wire the gates. Fan-in is Gate.inputs; fan-out is Net.sinks.
+    gates = []
+    for gate_id, s in enumerate(gate_stmts):
+        inputs = [net_by_name[n] for n in s.inputs]
+        for pin, net_id in enumerate(inputs):
+            nets[net_id].sinks.append((gate_id, pin))
+        gates.append(Gate(gate_id, s.gate, inputs, net_by_name[s.net], s.line_no))
+
+    # PO flags, in declared OUTPUT order.
+    pos = []
+    for s in statements:
+        if s.kind == OUTPUT:
+            net = nets[net_by_name[s.net]]
+            net.is_po = True
+            pos.append(net.id)
+
+    return Circuit(
+        name=name,
+        nets=nets,
+        gates=gates,
+        pis=list(range(len(pi_stmts))),
+        pos=pos,
+        net_by_name=net_by_name,
+        topo_order=[nets[net_by_name[s.net]].driver for s in order],
+    )
+
+
+def parse_bench(text: str, name: str = "circuit") -> Circuit:
+    """Parse the text of a .bench file. Raises NetlistError (E01-E10)."""
+    statements = parse_statements(text)
+    check_semantics(statements)
+    order = topological_order(statements)
+    return build_circuit(name, statements, order)
+
+
+def read_bench(path: Path) -> Circuit:
+    """Parse a .bench file from disk; the circuit is named after the file."""
+    # utf-8-sig also accepts files that start with a byte-order mark (Notepad).
+    return parse_bench(path.read_text(encoding="utf-8-sig"), Path(path).stem)
