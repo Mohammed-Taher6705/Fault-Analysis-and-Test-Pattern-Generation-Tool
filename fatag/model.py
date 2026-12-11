@@ -138,7 +138,11 @@ class Circuit:
         return max((n.level for n in self.nets), default=0)
 
     def gate_type_counts(self) -> dict[GateType, int]:
-        raise NotImplementedError
+        """Gates per type, every type listed (zeros included), INPUT excluded."""
+        counts = {t: 0 for t in GateType if t is not GateType.INPUT}
+        for gate in self.gates:
+            counts[gate.type] += 1
+        return counts
 
 
 # ---------------------------------------------------------------------------

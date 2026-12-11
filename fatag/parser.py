@@ -392,6 +392,7 @@ def parse_bench(text: str, name: str = "circuit") -> Circuit:
     order = topological_order(statements)
     circuit = build_circuit(name, statements, order)
     build_lines(circuit)
+    levelize(circuit)
     return circuit
 
 
@@ -425,3 +426,22 @@ def build_lines(circuit: Circuit) -> None:
                 lines.append(Line(len(lines), LineKind.PO_BRANCH, net.id))
     circuit.lines = lines
     circuit.stem_line = stem_line
+
+
+# ---------------------------------------------------------------------------
+# Levelization (§4.1): PIs are level 0, a gate is 1 + its highest input
+# ---------------------------------------------------------------------------
+
+
+def levelize(circuit: Circuit) -> None:
+    """Set Net.level for every net and sort topo_order by level.
+
+    Walking the gates in topological order guarantees that every input's
+    level is final before the gate that reads it is visited.
+    """
+    nets = circuit.nets
+    for gate_id in circuit.topo_order:
+        gate = circuit.gates[gate_id]
+        nets[gate.output].level = 1 + max(nets[i].level for i in gate.inputs)
+    # Same level: lower gate id first, so the order is deterministic.
+    circuit.topo_order.sort(key=lambda g: (nets[circuit.gates[g].output].level, g))
