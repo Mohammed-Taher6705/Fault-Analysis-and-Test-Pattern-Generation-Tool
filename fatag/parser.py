@@ -86,3 +86,125 @@ def gate_type(word: str) -> GateType | None:
 def is_keyword(word: str, keyword: str) -> bool:
     """Case-insensitive keyword test, e.g. is_keyword('input', 'INPUT')."""
     return word.upper() == keyword
+
+
+# ---------------------------------------------------------------------------
+# Grammar: one statement per line (syntax errors E01, E02, E03, E10)
+# ---------------------------------------------------------------------------
+#
+#   INPUT  ( NAME )
+#   OUTPUT ( NAME )
+#   NAME = GATE ( NAME , NAME , ... )
+#
+# The first problem from the left is the one reported.
+
+INPUT = "INPUT"
+OUTPUT = "OUTPUT"
+GATE = "GATE"
+
+
+@dataclass(frozen=True, slots=True)
+class Statement:
+    """One parsed line. The Circuit is built from these in a later step."""
+
+    kind: str  # INPUT, OUTPUT or GATE
+    line_no: int
+    net: str  # the declared net, or the gate's output net
+    gate: GateType | None = None  # GATE only
+    inputs: tuple[str, ...] = ()  # GATE only, in netlist order
+
+
+class _Cursor:
+    """Walks the tokens of one line from left to right."""
+
+    def __init__(self, tokens: list[Token], line_no: int) -> None:
+        self.tokens = tokens
+        self.line_no = line_no
+        self.pos = 0
+
+    def peek(self) -> Token | None:
+        """The next token, or None at the end of the line."""
+        return self.tokens[self.pos] if self.pos < len(self.tokens) else None
+
+    def error(self, code: str, message: str) -> NetlistError:
+        return NetlistError(code, self.line_no, message)
+
+    def expect(self, kind: str, what: str) -> Token:
+        """Take the next token if it has this kind, otherwise raise E02."""
+        token = self.peek()
+        if token is None:
+            raise self.error("E02", f"expected {what}, but the line ended")
+        if token.kind != kind:
+            raise self.error(
+                "E02", f"expected {what}, found {token.text!r} at column {token.col}"
+            )
+        self.pos += 1
+        return token
+
+    def accept(self, kind: str) -> bool:
+        """Take the next token if it has this kind; say whether it did."""
+        token = self.peek()
+        if token is not None and token.kind == kind:
+            self.pos += 1
+            return True
+        return False
+
+    def expect_end(self) -> None:
+        token = self.peek()
+        if token is not None:
+            raise self.error("E02", f"unexpected {token.text!r} at column {token.col}")
+
+
+def parse_statement(tokens: list[Token], line_no: int) -> Statement:
+    """Check the token order of one line and return it as a Statement."""
+    cur = _Cursor(tokens, line_no)
+    first = cur.expect(NAME, "a net name or INPUT/OUTPUT")
+
+    # INPUT(a) / OUTPUT(a). Looking at the second token keeps a net that
+    # happens to be called 'input' usable as a gate output: input = NOT(a).
+    second = cur.peek()
+    if second is not None and second.kind == "(":
+        for keyword in (INPUT, OUTPUT):
+            if is_keyword(first.text, keyword):
+                cur.expect("(", "'('")
+                net = cur.expect(NAME, "a net name")
+                cur.expect(")", "')'")
+                cur.expect_end()
+                return Statement(keyword, line_no, net.text)
+
+    # NAME = GATE(inputs)
+    cur.expect("=", "'='")
+    word = cur.expect(NAME, "a gate type")
+    if is_keyword(word.text, "DFF"):
+        raise cur.error("E10", "DFF is not supported (no scan mode)")
+    gtype = gate_type(word.text)
+    if gtype is None:
+        raise cur.error("E01", f"unknown gate type {word.text!r}")
+    cur.expect("(", "'('")
+    inputs: list[str] = []
+    if not cur.accept(")"):  # '()' gives an empty list, caught as E03 below
+        inputs.append(cur.expect(NAME, "a net name").text)
+        while cur.accept(","):
+            inputs.append(cur.expect(NAME, "a net name").text)
+        cur.expect(")", "',' or ')'")
+    cur.expect_end()
+
+    _check_input_count(gtype, len(inputs), cur)
+    return Statement(GATE, line_no, first.text, gtype, tuple(inputs))
+
+
+def _check_input_count(gtype: GateType, n: int, cur: _Cursor) -> None:
+    """§5.1: NOT/BUFF take exactly 1 input, the other gates 2 or more."""
+    if gtype in (GateType.NOT, GateType.BUFF):
+        if n != 1:
+            raise cur.error("E03", f"{gtype.value} needs exactly 1 input, got {n}")
+    elif n < 2:
+        raise cur.error("E03", f"{gtype.value} needs at least 2 inputs, got {n}")
+
+
+def parse_statements(text: str) -> list[Statement]:
+    """Every statement of a .bench file, in file order."""
+    return [
+        parse_statement(tokenize(line, line_no), line_no)
+        for line_no, line in logical_lines(text)
+    ]
