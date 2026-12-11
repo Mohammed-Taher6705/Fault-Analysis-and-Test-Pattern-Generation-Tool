@@ -8,6 +8,7 @@ It knows nothing about gates or circuits; the grammar layer below it
 from __future__ import annotations
 
 import re
+from collections import deque
 from collections.abc import Iterator
 from dataclasses import dataclass
 
@@ -269,3 +270,64 @@ def _again(code: str, s: Statement, what: str, first_line: int) -> NetlistError:
         s.line_no,
         f"duplicate {what} for net {s.net!r} (first on line {first_line})",
     )
+
+
+# ---------------------------------------------------------------------------
+# Topological order and combinational loops (E07)
+# ---------------------------------------------------------------------------
+
+
+def topological_order(statements: list[Statement]) -> list[Statement]:
+    """Gate statements ordered so each gate comes after the gates feeding it.
+
+    Kahn's algorithm. Run it after check_semantics, so every input is driven.
+    Gates that never become ready are waiting on each other: a loop, E07.
+    """
+    gates = [s for s in statements if s.kind == GATE]
+    driver = {g.net: i for i, g in enumerate(gates)}  # net -> index of its gate
+    fanout: list[list[int]] = [[] for _ in gates]  # gate -> gates reading it
+    waiting = [0] * len(gates)  # inputs still to come from other gates
+    for i, g in enumerate(gates):
+        for name in g.inputs:
+            if name in driver:  # PIs are not in driver: known from the start
+                fanout[driver[name]].append(i)
+                waiting[i] += 1
+
+    ready = deque(i for i in range(len(gates)) if waiting[i] == 0)
+    order = []
+    while ready:
+        i = ready.popleft()
+        order.append(i)
+        for j in fanout[i]:
+            waiting[j] -= 1
+            if waiting[j] == 0:
+                ready.append(j)
+
+    if len(order) < len(gates):
+        raise _loop_error(gates, driver, waiting)
+    return [gates[i] for i in order]
+
+
+def _loop_error(
+    gates: list[Statement], driver: dict[str, int], waiting: list[int]
+) -> NetlistError:
+    """E07 at a gate that is really on a loop, not just behind one.
+
+    Every stuck gate has a stuck input, so walking backwards from stuck
+    input to stuck input must eventually revisit a gate: that is a loop.
+    """
+    stuck = [i for i, w in enumerate(waiting) if w > 0]
+    i = min(stuck, key=lambda k: gates[k].line_no)
+    path: list[int] = []
+    seen: dict[int, int] = {}  # gate -> its position in path
+    while i not in seen:
+        seen[i] = len(path)
+        path.append(i)
+        i = next(
+            driver[n] for n in gates[i].inputs if n in driver and waiting[driver[n]] > 0
+        )
+    loop = path[seen[i] :][::-1]  # reversed: each gate now feeds the next
+    first = loop.index(min(loop, key=lambda k: gates[k].line_no))
+    loop = loop[first:] + loop[:first]  # start at the smallest line
+    names = " -> ".join(gates[k].net for k in [*loop, loop[0]])
+    return NetlistError("E07", gates[loop[0]].line_no, f"combinational loop: {names}")

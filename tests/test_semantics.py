@@ -43,6 +43,9 @@ BAD_NETLISTS = [
     ("INPUT(a)\nOUTPUT(x)\nx = AND(a, ghost)\ny = NOT(ghost)\n", "E05", 3),
     # E06 OUTPUT of a net that does not exist
     ("INPUT(a)\nOUTPUT(a)\nOUTPUT(zzz)\n", "E06", 3),
+    # vdd/gnd are not supported: an undriven constant is E05 (decided 2026-12-11)
+    ("INPUT(a)\nOUTPUT(x)\nx = AND(a, vdd)\n", "E05", 3),
+    ("INPUT(a)\nOUTPUT(x)\nx = OR(a, gnd)\n", "E05", 3),
     # E08 duplicate INPUT or OUTPUT declaration
     ("INPUT(a)\nINPUT(a)\nOUTPUT(a)\n", "E08", 2),
     ("INPUT(a)\nOUTPUT(a)\nOUTPUT(a)\n", "E08", 3),
