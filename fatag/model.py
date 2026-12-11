@@ -104,8 +104,21 @@ class Line:
     sink: tuple[int, int] | None = None  # (gate id, pin) for BRANCH, else None
 
     def label(self, circuit: Circuit) -> str:
-        """Name used in reports, e.g. 'G3gat' or 'G3gat->G11gat'."""
-        raise NotImplementedError
+        """Name used in reports, e.g. 'G3gat' or 'G3gat->G11gat'.
+
+        A PO tap is 'G16gat->PO'. If one gate reads the net on several pins,
+        the pin is added: 'a->y pin 1'.
+        """
+        net = circuit.nets[self.net]
+        if self.kind is LineKind.STEM:
+            return net.name
+        if self.kind is LineKind.PO_BRANCH:
+            return f"{net.name}->PO"
+        gate_id, pin = self.sink
+        target = circuit.nets[circuit.gates[gate_id].output].name
+        if sum(1 for g, _ in net.sinks if g == gate_id) > 1:
+            return f"{net.name}->{target} pin {pin}"
+        return f"{net.name}->{target}"
 
 
 @dataclass(slots=True)

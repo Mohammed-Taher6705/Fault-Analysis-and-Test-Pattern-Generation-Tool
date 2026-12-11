@@ -13,7 +13,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from fatag.model import Circuit, Gate, GateType, Net, NetlistError
+from fatag.model import Circuit, Gate, GateType, Line, LineKind, Net, NetlistError
 
 # ---------------------------------------------------------------------------
 # Tokenizer
@@ -390,10 +390,38 @@ def parse_bench(text: str, name: str = "circuit") -> Circuit:
     statements = parse_statements(text)
     check_semantics(statements)
     order = topological_order(statements)
-    return build_circuit(name, statements, order)
+    circuit = build_circuit(name, statements, order)
+    build_lines(circuit)
+    return circuit
 
 
 def read_bench(path: Path) -> Circuit:
     """Parse a .bench file from disk; the circuit is named after the file."""
     # utf-8-sig also accepts files that start with a byte-order mark (Notepad).
     return parse_bench(path.read_text(encoding="utf-8-sig"), Path(path).stem)
+
+
+# ---------------------------------------------------------------------------
+# Lines: stems and branches (§4.1, §4.2)
+# ---------------------------------------------------------------------------
+
+
+def build_lines(circuit: Circuit) -> None:
+    """Fill circuit.lines and circuit.stem_line.
+
+    Every net is a stem. A net with fanout > 1 also gets one branch per
+    gate pin it drives (in sinks order), plus a PO_BRANCH if it is a PO.
+    Line ids go net by net: each stem is followed by its own branches.
+    """
+    lines: list[Line] = []
+    stem_line: list[int] = []
+    for net in circuit.nets:
+        stem_line.append(len(lines))
+        lines.append(Line(len(lines), LineKind.STEM, net.id))
+        if net.fanout > 1:
+            for sink in net.sinks:
+                lines.append(Line(len(lines), LineKind.BRANCH, net.id, sink))
+            if net.is_po:
+                lines.append(Line(len(lines), LineKind.PO_BRANCH, net.id))
+    circuit.lines = lines
+    circuit.stem_line = stem_line
