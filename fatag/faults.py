@@ -27,8 +27,6 @@ def fault_label(fault: Fault, circuit: Circuit) -> str:
     return f"{circuit.lines[fault.line].label(circuit)} SA{fault.stuck_at}"
 
 
-
-
 # ---------------------------------------------------------------------------
 # Equivalence collapsing (§4.3)
 # ---------------------------------------------------------------------------
