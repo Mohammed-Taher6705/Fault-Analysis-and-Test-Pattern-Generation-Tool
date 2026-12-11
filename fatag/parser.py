@@ -208,3 +208,64 @@ def parse_statements(text: str) -> list[Statement]:
         parse_statement(tokenize(line, line_no), line_no)
         for line_no, line in logical_lines(text)
     ]
+
+
+# ---------------------------------------------------------------------------
+# Semantic checks on the whole file (E04, E05, E06, E08, E09)
+# ---------------------------------------------------------------------------
+
+WHOLE_FILE = 0  # line number for errors that belong to no single line (E09)
+
+
+def check_semantics(statements: list[Statement]) -> None:
+    """Raise the semantic error with the smallest line number, if any."""
+    inputs = [s for s in statements if s.kind == INPUT]
+    outputs = [s for s in statements if s.kind == OUTPUT]
+    if not inputs:
+        raise NetlistError("E09", WHOLE_FILE, "no INPUT declared")
+    if not outputs:
+        raise NetlistError("E09", WHOLE_FILE, "no OUTPUT declared")
+
+    errors: list[NetlistError] = []
+
+    # Pass 1, in file order: who drives each net, and which nets are POs.
+    driver: dict[str, Statement] = {}  # net -> its INPUT or GATE statement
+    output_line: dict[str, int] = {}  # net -> line of its OUTPUT
+    for s in statements:
+        if s.kind == OUTPUT:
+            if s.net in output_line:
+                errors.append(_again("E08", s, "OUTPUT", output_line[s.net]))
+            else:
+                output_line[s.net] = s.line_no
+        elif s.net in driver:  # a second INPUT or GATE for the same net
+            first = driver[s.net]
+            code = "E08" if s.kind == first.kind == INPUT else "E04"
+            what = "INPUT" if code == "E08" else "driver"
+            errors.append(_again(code, s, what, first.line_no))
+        else:
+            driver[s.net] = s
+
+    # Pass 2, now that every driver is known (forward references are legal).
+    for s in statements:
+        if s.kind == GATE:
+            for name in s.inputs:
+                if name not in driver:
+                    errors.append(
+                        NetlistError("E05", s.line_no, f"net {name!r} is never driven")
+                    )
+        elif s.kind == OUTPUT and s.net not in driver:
+            errors.append(
+                NetlistError("E06", s.line_no, f"OUTPUT net {s.net!r} does not exist")
+            )
+
+    if errors:
+        raise min(errors, key=lambda e: e.line_no)
+
+
+def _again(code: str, s: Statement, what: str, first_line: int) -> NetlistError:
+    """Error for a net declared or driven a second time."""
+    return NetlistError(
+        code,
+        s.line_no,
+        f"duplicate {what} for net {s.net!r} (first on line {first_line})",
+    )
