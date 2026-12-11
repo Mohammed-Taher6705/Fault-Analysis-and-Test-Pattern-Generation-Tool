@@ -10,6 +10,9 @@ readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "Mohammed" }, { name = "Mai" }]
 
+[project.scripts]
+fata-g = "fatag.cli:main"
+
 [project.optional-dependencies]
 dev = ["pytest>=7", "ruff>=0.8"]
 
