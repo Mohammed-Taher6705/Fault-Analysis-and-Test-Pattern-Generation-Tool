@@ -79,6 +79,7 @@ def test_success_exit_0(tmp_path, capsys):
     assert err == ""
     assert "Lines              : 17" in out
 
+
 def test_fault_list_section(tmp_path, capsys):
     netlist = write(tmp_path, "c17.bench", C17_BENCH)
     _, out, _ = run([netlist], capsys)
