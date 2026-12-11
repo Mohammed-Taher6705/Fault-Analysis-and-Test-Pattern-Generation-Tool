@@ -79,6 +79,22 @@ def test_success_exit_0(tmp_path, capsys):
     assert err == ""
     assert "Lines              : 17" in out
 
+def test_fault_list_section(tmp_path, capsys):
+    netlist = write(tmp_path, "c17.bench", C17_BENCH)
+    _, out, _ = run([netlist], capsys)
+    for line in [
+        "   Uncollapsed faults           : 34",
+        "   Uncollapsed SA0              : 17",
+        "   Uncollapsed SA1              : 17",
+        "   Collapsed faults             : 22",
+        "   Collapsed SA0                : 11",
+        "   Collapsed SA1                : 11",
+        "   Evaluated list               : collapsed",
+    ]:
+        assert line in out.splitlines()
+    _, out, _ = run([netlist, "--collapse", "none"], capsys)
+    assert "   Evaluated list               : uncollapsed" in out.splitlines()
+
 
 @pytest.mark.parametrize(
     "extra",

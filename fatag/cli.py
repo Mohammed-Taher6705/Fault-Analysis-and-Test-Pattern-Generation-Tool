@@ -15,6 +15,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import NoReturn
 
+from fatag.faults import build_fault_list, collapse
 from fatag.model import Circuit, Config, NetlistError, Vector
 from fatag.parser import parse_bench
 from fatag.vectors import VectorFileError, parse_vectors
@@ -125,6 +126,24 @@ def run(config: Config, circuit: Circuit, vectors: list[Vector]) -> None:
     print(f"Lines              : {len(circuit.lines)}")
     print(f"Levels (max depth) : {circuit.depth}")
     print(f"Vectors read       : {len(vectors)}")
+    print()
+    print_fault_list(config, circuit)
+
+
+def print_fault_list(config: Config, circuit: Circuit) -> None:
+    """Report section 2 (§8): both lists are always counted."""
+    full = build_fault_list(circuit)
+    collapsed = collapse(circuit, full)
+    evaluated = "collapsed" if config.collapse == "equiv" else "uncollapsed"
+    print("2. FAULT LIST")
+    print(f"   Uncollapsed faults           : {len(full.faults)}")
+    print(f"   Uncollapsed SA0              : {full.count(0)}")
+    print(f"   Uncollapsed SA1              : {full.count(1)}")
+    print("   Collapsing method            : equivalence")
+    print(f"   Collapsed faults             : {len(collapsed.faults)}")
+    print(f"   Collapsed SA0                : {collapsed.count(0)}")
+    print(f"   Collapsed SA1                : {collapsed.count(1)}")
+    print(f"   Evaluated list               : {evaluated}")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
