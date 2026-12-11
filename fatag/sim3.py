@@ -54,7 +54,6 @@ def eval_gate3(gate_type: GateType, inputs: list[Rails]) -> Rails:
     raise ValueError(f"cannot evaluate gate type {gate_type}")
 
 
-
 def pack3(vectors: list[Vector], n_pis: int) -> list[Rails]:
     """Turn vectors ('0'/'1'/'X') into one (z, o) pair per PI.
 

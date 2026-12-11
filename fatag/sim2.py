@@ -41,7 +41,6 @@ def eval_gate(gate_type: GateType, inputs: list[int], mask: int) -> int:
     raise ValueError(f"cannot evaluate gate type {gate_type}")
 
 
-
 def pack(vectors: list[Vector], n_pis: int) -> list[int]:
     """Turn a list of vectors into one bit-vector per PI.
 
