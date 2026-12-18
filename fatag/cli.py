@@ -12,11 +12,13 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Sequence
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import NoReturn
 
 from fatag.faults import build_fault_list, collapse
-from fatag.model import Circuit, Config, NetlistError, Vector
+from fatag.faultsim import run_fault_simulation
+from fatag.model import Circuit, Config, FaultStatus, NetlistError, Result, Vector
 from fatag.parser import parse_bench
 from fatag.vectors import VectorFileError, parse_vectors
 
@@ -128,6 +130,33 @@ def run(config: Config, circuit: Circuit, vectors: list[Vector]) -> None:
     print(f"Vectors read       : {len(vectors)}")
     print()
     print_fault_list(config, circuit)
+    if config.mode == "faultsim":
+        print()
+        print_fault_simulation(run_fault_simulation(config, circuit, vectors))
+
+
+def percent(part: int, whole: int) -> str:
+    """Two decimals, rounded half-up (§4.4); N/A when whole is 0."""
+    if whole == 0:
+        return "N/A"
+    value = Decimal(100 * part) / Decimal(whole)
+    return f"{value.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)}%"
+
+
+def print_fault_simulation(result: Result) -> None:
+    """TEMPORARY faultsim summary until the reporter (§8) exists."""
+    config = result.config
+    total = len(result.evaluated.faults)
+    detected = result.count(FaultStatus.DETECTED)
+    fill = f"{config.fill} (seed {config.seed})" if config.fill == "random" else "zero"
+    print("3. FAULT SIMULATION")
+    print(f"   Vectors simulated            : {len(result.vectors)}")
+    print(f"   X-fill                       : {fill}")
+    print(f"   Fault dropping               : {'on' if config.drop else 'off'}")
+    print(f"   Faults detected              : {detected}")
+    print(f"   Not detected                 : {total - detected}")
+    print(f"   Fault coverage (FC)          : {percent(detected, total)}")
+    print(f"   CPU time (s)                 : {result.cpu_time:.2f}")
 
 
 def print_fault_list(config: Config, circuit: Circuit) -> None:

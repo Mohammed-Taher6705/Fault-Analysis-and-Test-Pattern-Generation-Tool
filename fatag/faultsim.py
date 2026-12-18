@@ -21,8 +21,21 @@ detecting vector is recorded.
 
 from __future__ import annotations
 
-from fatag.model import Circuit, Fault, FaultList, LineKind, Vector
+import time
+
+from fatag.faults import build_fault_list, evaluated_fault_list
+from fatag.model import (
+    Circuit,
+    Config,
+    Fault,
+    FaultList,
+    FaultStatus,
+    LineKind,
+    Result,
+    Vector,
+)
 from fatag.sim2 import eval_gate, pack, simulate_words
+from fatag.vectors import fill_vectors
 
 
 class ConeCache:
@@ -167,3 +180,34 @@ def fault_simulate(
 def detected_ids(detections: dict[int, list[int]]) -> set[int]:
     """Ids of the faults that at least one vector detects."""
     return {fault_id for fault_id, hits in detections.items() if hits}
+
+
+def run_fault_simulation(
+    config: Config, circuit: Circuit, vectors: list[Vector]
+) -> Result:
+    """--mode faultsim: X-fill the user's vectors, fault-simulate, fill a Result.
+
+    Detected faults get FaultStatus.DETECTED; the rest stay UNTESTED, because
+    fault simulation alone cannot prove a fault undetectable.
+    cpu_time covers the fill and the simulation (time.process_time, §9.3).
+    """
+    start = time.process_time()
+    evaluated = evaluated_fault_list(circuit, config.collapse)
+    filled = fill_vectors(vectors, config.fill, config.seed)
+    detections = fault_simulate(circuit, evaluated, filled, drop=config.drop)
+    result = Result(
+        config=config,
+        circuit=circuit,
+        uncollapsed=build_fault_list(circuit),
+        evaluated=evaluated,
+        algorithm="fault simulation",
+        vectors=filled,
+        patterns_before_compaction=len(filled),
+    )
+    for fault in evaluated.faults:
+        hits = detections[fault.id]
+        result.status[fault.id] = FaultStatus.DETECTED if hits else FaultStatus.UNTESTED
+        if hits:
+            result.detected_by[fault.id] = hits
+    result.cpu_time = time.process_time() - start
+    return result

@@ -7,6 +7,7 @@ starts a comment, and blank or comment-only lines are skipped.
 
 from __future__ import annotations
 
+import random
 from pathlib import Path
 
 from fatag.model import Vector
@@ -43,3 +44,21 @@ def parse_vectors(text: str, n_pis: int) -> list[Vector]:
 def read_vectors(path: Path, n_pis: int) -> list[Vector]:
     """Read and check a vector file from disk."""
     return parse_vectors(path.read_text(encoding="utf-8"), n_pis)
+
+
+def fill_vectors(vectors: list[Vector], fill: str, seed: int) -> list[Vector]:
+    """Replace every X with 0 or 1 (--fill zero | random, §5.2).
+
+    random: one random.Random(seed) walks the vectors in order and draws a
+    bit only at X positions, so the same seed always gives the same vectors
+    and vectors without X are returned unchanged.
+    """
+    if fill == "zero":
+        return [Vector(v.bits.replace("X", "0")) for v in vectors]
+    if fill != "random":
+        raise ValueError(f"unknown fill mode {fill!r}")
+    rng = random.Random(seed)
+    return [
+        Vector("".join(rng.choice("01") if ch == "X" else ch for ch in v.bits))
+        for v in vectors
+    ]

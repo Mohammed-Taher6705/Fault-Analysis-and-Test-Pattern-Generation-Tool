@@ -154,7 +154,7 @@ def main() -> None:
         f"   CPU time    : {cpu_drop:.2f} s with dropping, {cpu_full:.2f} s --no-drop"
     )
 
-    print("\nNot built yet: --mode faultsim and --fill, D-algorithm, coverage, report.")
+    print("\nNot built yet: D-algorithm, coverage module, report and JSON.")
 
 
 if __name__ == "__main__":
