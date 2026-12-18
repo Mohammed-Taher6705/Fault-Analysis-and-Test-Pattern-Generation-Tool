@@ -15,7 +15,8 @@ circuit = read_bench(Path("benchmarks") / "c17.bench")
 faults = evaluated_fault_list(circuit, "equiv")
 vectors = [Vector(v) for v in ["00111", "10100", "01000", "00000"]]
 
-detections = fault_simulate(circuit, faults, vectors)
+# drop=False (--no-drop): list every detecting vector, not just the first
+detections = fault_simulate(circuit, faults, vectors, drop=False)
 
 for fault in faults.faults:
     hits = [vectors[i].bits for i in detections[fault.id]]

@@ -133,25 +133,28 @@ def main() -> None:
         ]
         what = "1000 random vectors (seed 1)"
     t0 = time.process_time()
-    det = fault_simulate(c, col, sim_vecs)
-    cpu = time.process_time() - t0
-    found = sum(1 for d in det.values() if d)
+    full = fault_simulate(c, col, sim_vecs, drop=False)
+    cpu_full = time.process_time() - t0
+    t0 = time.process_time()
+    dropped = fault_simulate(c, col, sim_vecs, drop=True)
+    cpu_drop = time.process_time() - t0
+    found = sum(1 for d in full.values() if d)
     print(f"   Vectors     : {what}")
+    print(f"   {'fault':<22} {'--no-drop':>12}   with dropping")
     for f in col.faults[:SHOW]:
-        hits = det[f.id]
-        first = sim_vecs[hits[0]].bits[:20] if hits else "-"
-        print(f"   {fault_label(f, c):<22} {len(hits):>5} vectors, first {first}")
+        hits = full[f.id]
+        first = sim_vecs[dropped[f.id][0]].bits[:20] if dropped[f.id] else "-"
+        print(f"   {fault_label(f, c):<22} {len(hits):>4} vectors   first {first}")
     more(len(col.faults))
     print(
         f"   Detected    : {found} of {len(col.faults)} "
-        f"({100 * found / len(col.faults):.2f}%)"
+        f"({100 * found / len(col.faults):.2f}%), same with and without dropping"
     )
-    print(f"   CPU time    : {cpu:.2f} s")
-
     print(
-        "\nNot built yet: dropping/--no-drop, --mode faultsim, D-algorithm, "
-        "coverage, report."
+        f"   CPU time    : {cpu_drop:.2f} s with dropping, {cpu_full:.2f} s --no-drop"
     )
+
+    print("\nNot built yet: --mode faultsim and --fill, D-algorithm, coverage, report.")
 
 
 if __name__ == "__main__":

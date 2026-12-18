@@ -11,10 +11,17 @@ from pathlib import Path
 import pytest
 
 from fatag.faults import evaluated_fault_list, fault_label
-from fatag.faultsim import detect_word, fanout_cone, fault_simulate, set_bits
+from fatag.faultsim import (
+    ConeCache,
+    detect_word,
+    detected_ids,
+    fanout_cone,
+    fault_simulate,
+    set_bits,
+)
 from fatag.model import LineKind, Vector
 from fatag.parser import parse_bench, read_bench
-from fatag.sim2 import eval_gate
+from fatag.sim2 import eval_gate, pack, simulate_words
 from tests import c17_golden as g
 
 BENCHMARKS = Path(__file__).parent.parent / "benchmarks"
@@ -115,14 +122,11 @@ def test_set_bits():
 def test_branch_fault_example(c17):
     fl = evaluated_fault_list(c17, "equiv")
     f = find_fault(c17, fl, "G3gat->G11gat SA0")
-    det = fault_simulate(c17, fl, [Vector("00111"), Vector("00000")])
+    det = fault_simulate(c17, fl, [Vector("00111"), Vector("00000")], drop=False)
     assert det[f.id] == [0]  # 00000 has G3gat = 0, so SA0 is not activated
 
 
 def test_not_activated_gives_zero(c17):
-    from fatag.faultsim import ConeCache
-    from fatag.sim2 import pack, simulate_words
-
     fl = evaluated_fault_list(c17, "equiv")
     f = find_fault(c17, fl, "G1gat SA0")
     good = simulate_words(c17, pack([Vector("00000")], 5), 1)
@@ -133,14 +137,14 @@ def test_not_activated_gives_zero(c17):
 @pytest.mark.parametrize("block", [1, 7, 64])
 def test_c17_matches_serial(c17, mode, block):
     fl = evaluated_fault_list(c17, mode)
-    assert fault_simulate(c17, fl, ALL_C17, block) == serial_detections(
-        c17, fl, ALL_C17
+    assert fault_simulate(c17, fl, ALL_C17, drop=False, block=block) == (
+        serial_detections(c17, fl, ALL_C17)
     )
 
 
 def test_c17_detection_table(c17):
     fl = evaluated_fault_list(c17, "equiv")
-    det = fault_simulate(c17, fl, ALL_C17)
+    det = fault_simulate(c17, fl, ALL_C17, drop=False)
     table = {
         fault_label(f, c17): (len(det[f.id]), ALL_C17[det[f.id][0]].bits)
         for f in fl.faults
@@ -161,6 +165,64 @@ def test_benchmark_matches_serial(name):
     vectors = [
         Vector("".join(rng.choice("01") for _ in circuit.pis)) for _ in range(20)
     ]
-    assert fault_simulate(circuit, fl, vectors) == serial_detections(
+    assert fault_simulate(circuit, fl, vectors, drop=False) == serial_detections(
         circuit, fl, vectors
     )
+
+
+# ---------------------------------------------------------------------------
+# Fault dropping and --no-drop
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("block", [1, 5, 64])
+def test_drop_keeps_only_the_first_vector(c17, block):
+    fl = evaluated_fault_list(c17, "equiv")
+    dropped = fault_simulate(c17, fl, ALL_C17, drop=True, block=block)
+    full = fault_simulate(c17, fl, ALL_C17, drop=False, block=block)
+    assert detected_ids(dropped) == detected_ids(full)
+    for fault_id, hits in full.items():
+        assert dropped[fault_id] == hits[:1]  # first detecting vector, or []
+
+
+def test_drop_is_the_default(c17):
+    fl = evaluated_fault_list(c17, "equiv")
+    assert fault_simulate(c17, fl, ALL_C17) == fault_simulate(
+        c17, fl, ALL_C17, drop=True
+    )
+
+
+def test_c17_first_vectors_with_dropping(c17):
+    fl = evaluated_fault_list(c17, "equiv")
+    det = fault_simulate(c17, fl, ALL_C17, drop=True)
+    first = {fault_label(f, c17): ALL_C17[det[f.id][0]].bits for f in fl.faults}
+    assert first == {label: vec for label, (_n, vec) in C17_DETECTION.items()}
+
+
+def test_dropped_fault_is_not_simulated_again(c17, monkeypatch):
+    """With block=1 every vector is its own block, so we can count calls."""
+    import fatag.faultsim as fs
+
+    fl = evaluated_fault_list(c17, "equiv")
+    calls = {"drop": 0, "nodrop": 0}
+    real = fs.detect_word
+
+    def counting(key):
+        def wrapper(*args):
+            calls[key] += 1
+            return real(*args)
+
+        return wrapper
+
+    monkeypatch.setattr(fs, "detect_word", counting("drop"))
+    fs.fault_simulate(c17, fl, ALL_C17, drop=True, block=1)
+    monkeypatch.setattr(fs, "detect_word", counting("nodrop"))
+    fs.fault_simulate(c17, fl, ALL_C17, drop=False, block=1)
+    assert calls["nodrop"] == len(fl.faults) * len(ALL_C17)  # 22 x 32
+    assert calls["drop"] < calls["nodrop"]
+
+
+def test_stops_early_when_everything_is_dropped(c17):
+    fl = evaluated_fault_list(c17, "equiv")
+    det = fault_simulate(c17, fl, ALL_C17 * 10, drop=True, block=32)
+    assert max(hits[0] for hits in det.values()) < 32  # all found in block 1

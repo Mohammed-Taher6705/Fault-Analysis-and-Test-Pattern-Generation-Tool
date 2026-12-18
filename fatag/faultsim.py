@@ -12,6 +12,11 @@ Where a fault acts depends on its line (§4.2):
 - BRANCH (gate g, pin p): only pin p of gate g sees the stuck value. The
   cone starts at g.
 - PO_BRANCH on net n: only what the PO observes changes. No gates.
+
+Fault dropping: once a vector detects a fault, the fault is removed from
+the list for every later block, which is where most of the speed-up on big
+circuits comes from. --no-drop keeps every fault to the end so that every
+detecting vector is recorded.
 """
 
 from __future__ import annotations
@@ -120,24 +125,45 @@ def fault_simulate(
     circuit: Circuit,
     fault_list: FaultList,
     vectors: list[Vector],
+    drop: bool = True,
     block: int = 64,
 ) -> dict[int, list[int]]:
-    """Fault id -> indices (0-based) of every vector that detects it.
+    """Fault id -> indices (0-based) of the vectors that detect it.
+
+    drop=True (default, fault dropping): a fault is simulated only until
+    the first vector detects it, and its list holds just that one index.
+    drop=False (--no-drop): every fault is simulated against every vector,
+    and its list holds every detecting index, as the full detection table
+    needs (§8.2).
 
     Vectors must be complete (0/1 only); X-fill happens before this call.
     Every fault in the list gets an entry; [] means not detected.
-    Fault dropping is added on top of this in the next step.
     """
     if block < 1:
         raise ValueError("block must be at least 1")
     cones = ConeCache(circuit)
     detections: dict[int, list[int]] = {f.id: [] for f in fault_list.faults}
+    alive = list(fault_list.faults)  # faults still simulated
     for base in range(0, len(vectors), block):
+        if not alive:
+            break  # every fault dropped: the remaining vectors add nothing
         chunk = vectors[base : base + block]
         mask = (1 << len(chunk)) - 1
         good = simulate_words(circuit, pack(chunk, len(circuit.pis)), mask)
-        for fault in fault_list.faults:
+        still_alive = []
+        for fault in alive:
             word = detect_word(circuit, fault, good, mask, cones)
+            if word and drop:
+                lowest = word & -word  # first detecting vector in the block
+                detections[fault.id].append(base + lowest.bit_length() - 1)
+                continue  # dropped: not simulated in later blocks
             if word:
                 detections[fault.id].extend(set_bits(word, base))
+            still_alive.append(fault)
+        alive = still_alive
     return detections
+
+
+def detected_ids(detections: dict[int, list[int]]) -> set[int]:
+    """Ids of the faults that at least one vector detects."""
+    return {fault_id for fault_id, hits in detections.items() if hits}
