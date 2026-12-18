@@ -1,0 +1,3 @@
+circuit,gates,faults,vectors,detected,fc_percent,cpu_drop_s,cpu_nodrop_s,speedup
+c1908,880,1879,1000,1789,95.21,0.203,2.141,10.5x
+c7552,3513,7550,1000,7003,92.75,0.578,5.328,9.2x
