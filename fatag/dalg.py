@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from fatag.faults import gate_input_lines
 from fatag.logic5 import GOOD, PAIR_TO_VALUE, eval_gate5
 from fatag.model import Circuit, Fault, LineKind, Logic
+from fatag.faults import CONTROLLING, gate_input_lines
+from fatag.model import Circuit, Fault, GateType, LineKind, Logic
 
 X = Logic.X
 
@@ -44,6 +46,22 @@ class DAlgState:
         self.out_line: list[int] = [circuit.stem_line[g.output] for g in circuit.gates]
         self.po_lines: list[int] = [_po_line(circuit, net) for net in circuit.pos]
 
+        # Wiring for implication: each line's stem, each stem's branches,
+        # and the gates that read or drive each line.
+        n = len(circuit.lines)
+        self.stem_of: list[int] = [circuit.stem_line[ln.net] for ln in circuit.lines]
+        self.branches: list[list[int]] = [[] for _ in range(n)]
+        for ln in circuit.lines:
+            if ln.kind is not LineKind.STEM:
+                self.branches[self.stem_of[ln.id]].append(ln.id)
+        self.gates_on: list[list[int]] = [[] for _ in range(n)]
+        for g, ins in enumerate(self.in_lines):
+            for ln in ins:
+                self.gates_on[ln].append(g)
+        for g, ln in enumerate(self.out_line):
+            self.gates_on[ln].append(g)
+        self.pending: list[int] = []  # lines set but not yet implied
+
     # -- values and undo ---------------------------------------------------
 
     def assign(self, line: int, value: Logic) -> None:
@@ -56,6 +74,7 @@ class DAlgState:
         while len(self.trail) > mark:
             line, old = self.trail.pop()
             self.values[line] = old
+        self.pending.clear()
 
     def activate(self) -> None:
         """Put the fault effect on the fault site (forced, so not a decision).
@@ -67,9 +86,96 @@ class DAlgState:
         """
         line = self.circuit.lines[self.fault.line]
         effect = Logic.D if self.fault.stuck_at == 0 else Logic.DBAR
-        self.assign(line.id, effect)
+        self.set_value(line.id, effect)
         if line.kind is not LineKind.STEM:
-            self.assign(self.circuit.stem_line[line.net], GOOD[effect])
+            self.set_value(self.circuit.stem_line[line.net], GOOD[effect])
+
+    # -- implication -------------------------------------------------------
+    def set_value(self, line: int, value: Logic) -> bool:
+        """Give a line a value and queue it for implication.
+
+        Returns False on a conflict: the line already holds another value.
+        X teaches nothing, so it never changes a line.
+        """
+        old = self.values[line]
+        if value == X or old == value:
+            return True
+        if old != X:
+            return False
+        self.assign(line, value)
+        self.pending.append(line)
+        return True
+
+    def imply(self) -> bool:
+        """Forward and backward implication until nothing new follows.
+
+        Returns False at the first conflict. What was assigned up to then
+        stays on the trail; the caller backtracks, which undoes it.
+        """
+        while self.pending:
+            if not self._imply_line(self.pending.pop()):
+                self.pending.clear()
+                return False
+        return True
+
+    def _imply_line(self, line: int) -> bool:
+        """Everything that follows directly from this one line's new value."""
+        value = self.values[line]
+        stem = self.stem_of[line]
+        if line == stem:  # stem -> each branch
+            for b in self.branches[line]:
+                if not self.set_value(b, self._branch_value(b, value)):
+                    return False
+        elif not self.set_value(stem, self._stem_value(line, value)):  # branch -> stem
+            return False
+        return all(self._forward(g) and self._backward(g) for g in self.gates_on[line])
+
+    def _branch_value(self, branch: int, stem_value: Logic) -> Logic:
+        """A branch copies its stem, except the faulty side of a fault branch."""
+        if branch != self.fault.line:
+            return stem_value
+        return PAIR_TO_VALUE.get((GOOD[stem_value], Logic(self.fault.stuck_at)), X)
+
+    def _stem_value(self, branch: int, branch_value: Logic) -> Logic:
+        """A branch tells the stem its value; a fault branch only its good side."""
+        return GOOD[branch_value] if branch == self.fault.line else branch_value
+
+    def _forward(self, gate: int) -> bool:
+        """Inputs -> output: the output must equal what the inputs give."""
+        return self.set_value(self.out_line[gate], self.implied_output(gate))
+
+    def _backward(self, gate: int) -> bool:
+        """Output -> inputs, only where the inputs are forced (one way only).
+
+        A fault on the output line only tells the inputs its good side.
+        Real choices (which NAND input gets the 0) are left to justification.
+        """
+        out = self.values[self.out_line[gate]]
+        if self.out_line[gate] == self.fault.line:
+            out = GOOD[out]
+        if out not in (Logic.ZERO, Logic.ONE) or self.implied_output(gate) != X:
+            return True
+        gtype = self.circuit.gates[gate].type
+        lines, vals = self.in_lines[gate], self.inputs(gate)
+        if gtype is GateType.BUFF:
+            return self.set_value(lines[0], out)
+        if gtype is GateType.NOT:
+            return self.set_value(lines[0], Logic(1 - out))
+        unknown = [ln for ln, v in zip(lines, vals) if v == X]
+        if gtype in CONTROLLING:
+            c, o = CONTROLLING[gtype]  # any input at c gives output o
+            if out != o:  # no input may be controlling
+                return all(self.set_value(ln, Logic(1 - c)) for ln in unknown)
+            # output o needs one input at c: forced only if it is the last X
+            if len(unknown) == 1 and all(v == 1 - c for v in vals if v != X):
+                return self.set_value(unknown[0], Logic(c))
+            return True
+        # XOR / XNOR: the last unknown input is fixed by parity
+        known = [v for v in vals if v != X]
+        if len(unknown) == 1 and all(v in (Logic.ZERO, Logic.ONE) for v in known):
+            parity = sum(known) % 2 ^ (1 if gtype is GateType.XNOR else 0)
+            return self.set_value(unknown[0], Logic(out ^ parity))
+        return True
 
     # -- decisions ---------------------------------------------------------
 
