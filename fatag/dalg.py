@@ -177,6 +177,52 @@ class DAlgState:
             return self.set_value(unknown[0], Logic(out ^ parity))
         return True
 
+    # -- D-drive -----------------------------------------------------------
+
+    def drive_choices(self, gate: int) -> list[Choice]:
+        """Ways to push D/D-bar through one D-frontier gate.
+
+        AND/NAND/OR/NOR: every X side input gets the non-controlling value,
+        so the gate's output is decided by the fault effect alone.
+        XOR/XNOR: any 0/1 on the side inputs lets D through; try all 0,
+        then all 1 (ISCAS XORs have 2 inputs, so that covers every case).
+        """
+        gtype = self.circuit.gates[gate].type
+        side = [ln for ln, v in zip(self.in_lines[gate], self.inputs(gate)) if v == X]
+        if gtype in CONTROLLING:
+            c, _ = CONTROLLING[gtype]
+            return [[(ln, Logic(1 - c)) for ln in side]]
+        if gtype in (GateType.XOR, GateType.XNOR):
+            return [[(ln, Logic.ZERO) for ln in side], [(ln, Logic.ONE) for ln in side]]
+        return [[]]  # NOT/BUFF: nothing to choose, implication drives it
+
+    def apply(self, choice: Choice) -> bool:
+        """Make every assignment of one choice, then imply. False = conflict."""
+        return all(self.set_value(ln, v) for ln, v in choice) and self.imply()
+
+    def d_drive(self) -> bool:
+        """One D-drive step: pick a D-frontier gate and push the effect through.
+
+        Every way of driving every frontier gate goes into one decision
+        (gates nearest the outputs first), so backtracking can later try
+        another gate. Returns False if the D-frontier is empty (the fault
+        effect can no longer reach a PO) or the first choice conflicts.
+        """
+        frontier = self.d_frontier()
+        if not frontier:
+            return False
+        level = self.circuit.nets
+        frontier.sort(key=lambda g: -level[self.circuit.gates[g].output].level)
+        choices = [ch for g in frontier for ch in self.drive_choices(g)]
+        return self.apply(self.decide("drive", frontier[0], choices))
+
+    def propagate(self) -> bool:
+        """D-drive until D/D-bar is at a PO. False at the first failure."""
+        while not self.fault_at_po():
+            if not self.d_drive():
+                return False
+        return True
+    
     # -- decisions ---------------------------------------------------------
 
     def decide(self, kind: str, gate: int, choices: list[Choice]) -> Choice:
