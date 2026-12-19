@@ -18,9 +18,8 @@ from dataclasses import dataclass, field
 
 from fatag.faults import gate_input_lines
 from fatag.logic5 import GOOD, PAIR_TO_VALUE, eval_gate5
-from fatag.model import Circuit, Fault, LineKind, Logic
+from fatag.model import Circuit, Fault, LineKind, Logic, GateType, Vector
 from fatag.faults import CONTROLLING, gate_input_lines
-from fatag.model import Circuit, Fault, GateType, LineKind, Logic
 
 X = Logic.X
 
@@ -222,6 +221,59 @@ class DAlgState:
             if not self.d_drive():
                 return False
         return True
+
+    # -- justification -----------------------------------------------------
+
+    def justify_choices(self, gate: int) -> list[Choice]:
+        """Ways to make a J-frontier gate's inputs give its output value.
+
+        AND/NAND/OR/NOR with the controlled output (e.g. NAND = 1): one
+        choice per X input, that input at the controlling value. (The
+        non-controlled output is already forced by backward implication.)
+        XOR/XNOR: the first X input at 0, then at 1; implication fills in
+        the last one by parity. A fault on the output asks for its good side.
+        """
+        gtype = self.circuit.gates[gate].type
+        unknown = [ln for ln, v in zip(self.in_lines[gate], self.inputs(gate)) if v == X]
+        if not unknown:
+            return []
+        if gtype in CONTROLLING:
+            c, o = CONTROLLING[gtype]
+            out = self.output(gate)
+            if self.out_line[gate] == self.fault.line:
+                out = GOOD[out]
+            if out == o:
+                return [[(ln, Logic(c))] for ln in unknown]
+            return [[(ln, Logic(1 - c)) for ln in unknown]]
+        return [[(unknown[0], Logic.ZERO)], [(unknown[0], Logic.ONE)]]
+
+    def justify(self) -> bool:
+        """One justification step on the deepest J-frontier gate.
+
+        Deepest first (highest level), so each choice moves the unjustified
+        values one gate nearer the PIs. Returns False if that gate has no
+        way left or the first choice conflicts.
+        """
+        frontier = self.j_frontier()
+        gate = max(frontier, key=lambda g: self.circuit.nets[self.circuit.gates[g].output].level)
+        choices = self.justify_choices(gate)
+        if not choices:
+            return False
+        return self.apply(self.decide("justify", gate, choices))
+
+    def justify_all(self) -> bool:
+        """Justify until the J-frontier is empty: every value comes from the PIs."""
+        while self.j_frontier():
+            if not self.justify():
+                return False
+        return True
+
+    def test_cube(self) -> Vector:
+        """PI values of the good circuit, X where the search left a PI free."""
+        chars = {Logic.ZERO: "0", Logic.ONE: "1", X: "X"}
+        return Vector("".join(
+            chars[GOOD[self.values[self.circuit.stem_line[pi]]]] for pi in self.circuit.pis
+        ))
     
     # -- decisions ---------------------------------------------------------
 
