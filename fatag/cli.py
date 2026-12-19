@@ -16,6 +16,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import NoReturn
 
+from fatag.atpg import run_atpg
 from fatag.faults import build_fault_list, collapse
 from fatag.faultsim import run_fault_simulation
 from fatag.model import Circuit, Config, FaultStatus, NetlistError, Result, Vector
@@ -113,7 +114,7 @@ def load_vectors(config: Config, circuit: Circuit) -> list[Vector]:
 
 
 def run(config: Config, circuit: Circuit, vectors: list[Vector]) -> None:
-    """TEMPORARY until fault list, ATPG and reports exist: print statistics.
+    """TEMPORARY until the reporter (§8) exists: print statistics and results.
 
     Later this builds the Result and writes the report files, only after
     every step has succeeded (so no partial report on an error exit).
@@ -130,9 +131,11 @@ def run(config: Config, circuit: Circuit, vectors: list[Vector]) -> None:
     print(f"Vectors read       : {len(vectors)}")
     print()
     print_fault_list(config, circuit)
+    print()
     if config.mode == "faultsim":
-        print()
         print_fault_simulation(run_fault_simulation(config, circuit, vectors))
+    else:
+        print_atpg(run_atpg(config, circuit, vectors))
 
 
 def percent(part: int, whole: int) -> str:
@@ -157,6 +160,22 @@ def print_fault_simulation(result: Result) -> None:
     print(f"   Not detected                 : {total - detected}")
     print(f"   Fault coverage (FC)          : {percent(detected, total)}")
     print(f"   CPU time (s)                 : {result.cpu_time:.2f}")
+
+
+def print_atpg(result: Result) -> None:
+    """TEMPORARY ATPG summary (report section 3) until the reporter exists."""
+    config = result.config
+    print("3. TEST PATTERN GENERATION")
+    print(f"   Algorithm            : {result.algorithm}")
+    print(f"   Seed                 : {config.seed}")
+    print(f"   Backtrack limit      : {config.backtrack_limit}")
+    print(f"   Time limit (s)       : {config.time_limit:g}")
+    print(f"   Patterns (before compaction) : {result.patterns_before_compaction}")
+    print(f"   Patterns (after compaction)  : {len(result.vectors)}")
+    print(f"   Faults detected      : {result.count(FaultStatus.DETECTED)}")
+    print(f"   Undetectable         : {result.count(FaultStatus.UNDETECTABLE)}")
+    print(f"   Aborted              : {result.count(FaultStatus.ABORTED)}")
+    print(f"   CPU time (s)         : {result.cpu_time:.2f}")
 
 
 def print_fault_list(config: Config, circuit: Circuit) -> None:

@@ -3,6 +3,9 @@
 The counts below are what our converted netlists contain (benchmarks/*.bench).
 c2670 has 1269 gates here, not the 1193 in the spec, because logikbench's
 Verilog adds buffers.
+
+The CLI runs ATPG by default, so the CLI test uses a short --time-limit to
+keep the suite fast; faults left when the budget runs out are aborted.
 """
 
 from __future__ import annotations
@@ -73,6 +76,7 @@ def test_all_x_input_gives_no_crash(name):
 @pytest.mark.parametrize("name", sorted(EXPECTED))
 def test_cli_exits_zero(name, tmp_path, capsys):
     out = tmp_path / f"{name}.report.txt"
-    code = main([str(BENCH_DIR / f"{name}.bench"), "--out", str(out)])
+    argv = [str(BENCH_DIR / f"{name}.bench"), "--out", str(out), "--time-limit", "2"]
+    code = main(argv)
     assert code == 0
     assert capsys.readouterr().err == ""

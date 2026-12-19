@@ -1,7 +1,7 @@
 """D-algorithm search state (spec §2): line values, decision stack, frontiers.
 
-This module holds only the data structures. The search itself (activation,
-D-drive, implication, justification, backtracking) comes in Step 3.
+Data structures and the search itself: activation, implication, D-drive,
+justification and backtracking, with a backtrack limit and a CPU deadline.
 
 Values live on lines, not nets, because a fault can sit on a fanout branch:
 then the stem is 1 while that one branch carries D.
@@ -14,12 +14,13 @@ what it was before the decision. Nothing is ever copied.
 
 from __future__ import annotations
 
+import math
+import time
 from dataclasses import dataclass, field
 
-from fatag.faults import gate_input_lines
-from fatag.logic5 import GOOD, PAIR_TO_VALUE, eval_gate5
-from fatag.model import Circuit, Fault, LineKind, Logic, GateType, Vector, FaultStatus
 from fatag.faults import CONTROLLING, gate_input_lines
+from fatag.logic5 import GOOD, PAIR_TO_VALUE, eval_gate5
+from fatag.model import Circuit, Fault, FaultStatus, GateType, LineKind, Logic, Vector
 
 X = Logic.X
 
@@ -91,6 +92,7 @@ class DAlgState:
             self.set_value(self.circuit.stem_line[line.net], GOOD[effect])
 
     # -- implication -------------------------------------------------------
+
     def set_value(self, line: int, value: Logic) -> bool:
         """Give a line a value and queue it for implication.
 
@@ -278,7 +280,7 @@ class DAlgState:
 
     # -- search ------------------------------------------------------------
 
-    def search(self, backtrack_limit: int) -> FaultStatus:
+    def search(self, backtrack_limit: int, deadline: float = math.inf) -> FaultStatus:
         """The whole D-algorithm for this one fault.
 
         Loop: D-drive until D/D-bar is at a PO, then justify until the
@@ -287,12 +289,15 @@ class DAlgState:
 
         DETECTED: test_cube() now holds a test.
         UNDETECTABLE: every choice was tried and failed (fault redundant).
-        ABORTED: more than backtrack_limit backtracks were needed.
+        ABORTED: more than backtrack_limit backtracks were needed, or the
+        CPU clock (time.process_time) passed `deadline`.
         """
         self.backtracks = 0
         self.activate()
         ok = self.imply()
         while True:
+            if time.process_time() > deadline:
+                return FaultStatus.ABORTED  # checked every step: one step can be slow
             if ok:
                 if not self.fault_at_po():
                     ok = self.d_drive()
@@ -308,7 +313,7 @@ class DAlgState:
                 return FaultStatus.UNDETECTABLE
             self.backtracks += 1
             ok = self.apply(choice)
-            
+
     # -- decisions ---------------------------------------------------------
 
     def decide(self, kind: str, gate: int, choices: list[Choice]) -> Choice:
@@ -335,7 +340,8 @@ class DAlgState:
                 return decision.choices.pop(0)
             self.stack.pop()
         return None
-        # -- gate views --------------------------------------------------------
+
+    # -- gate views --------------------------------------------------------
 
     def inputs(self, gate: int) -> list[Logic]:
         return [self.values[line] for line in self.in_lines[gate]]

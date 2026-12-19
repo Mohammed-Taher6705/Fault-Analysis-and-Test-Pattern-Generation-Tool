@@ -6,6 +6,8 @@ For each fault of the evaluated list that is still untested:
      against every fault still open, so the faults it also catches are
      dropped and never searched;
   3. UNDETECTABLE (search exhausted) or ABORTED (limit hit): record it.
+--time-limit is one CPU budget (time.process_time, user + system, §9.3)
+for the whole run; once it is spent, every fault not yet decided is ABORTED.
 Vectors given with --vectors are simulated first, as seed patterns (§5.2).
 Every fault ends up DETECTED, UNDETECTABLE or ABORTED (§8.3: D + U + A = T).
 """
@@ -41,11 +43,15 @@ def run_atpg(config: Config, circuit: Circuit, seed_vectors: list[Vector]) -> Re
     if seed_vectors:
         add(fill_vectors(seed_vectors, config.fill, config.seed))
 
+    deadline = start + config.time_limit  # one CPU budget for the whole run
     for fault in evaluated.faults:
         if status[fault.id] is not FaultStatus.UNTESTED:
             continue  # dropped: an earlier vector already detects it
+        if time.process_time() > deadline:
+            status[fault.id] = FaultStatus.ABORTED  # budget spent: not searched
+            continue
         state = DAlgState(circuit, fault)
-        outcome = state.search(config.backtrack_limit)
+        outcome = state.search(config.backtrack_limit, deadline)
         if outcome is FaultStatus.DETECTED:
             add(fill_vectors([state.test_cube()], "zero", 0))  # step 8: --fill
             if status[fault.id] is not FaultStatus.DETECTED:

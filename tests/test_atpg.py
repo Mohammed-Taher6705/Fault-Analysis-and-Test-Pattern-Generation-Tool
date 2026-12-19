@@ -37,9 +37,9 @@ def test_dropping_saves_searches(c17, monkeypatch):
     calls = []
     real = DAlgState.search
 
-    def counting(self, limit):
+    def counting(self, *args):
         calls.append(self.fault.id)
-        return real(self, limit)
+        return real(self, *args)
 
     monkeypatch.setattr(DAlgState, "search", counting)
     r = run_atpg(config(), c17, [])
