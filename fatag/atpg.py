@@ -6,6 +6,7 @@ For each fault of the evaluated list that is still untested:
      against every fault still open, so the faults it also catches are
      dropped and never searched;
   3. UNDETECTABLE (search exhausted) or ABORTED (limit hit): record it.
+At the end, reverse-order compaction removes vectors that add nothing.
 --time-limit is one CPU budget (time.process_time, user + system, §9.3)
 for the whole run; once it is spent, every fault not yet decided is ABORTED.
 Vectors given with --vectors are simulated first, as seed patterns (§5.2).
@@ -14,6 +15,7 @@ Every fault ends up DETECTED, UNDETECTABLE or ABORTED (§8.3: D + U + A = T).
 
 from __future__ import annotations
 
+import random
 import time
 
 from fatag.dalg import DAlgState
@@ -25,11 +27,45 @@ from fatag.vectors import fill_vectors
 OPEN = (FaultStatus.UNTESTED, FaultStatus.ABORTED)  # a new vector may still detect these
 
 
+def fill_cube(cube: Vector, fill: str, rng: random.Random) -> Vector:
+    """X-fill one test cube (--fill, §5.3): X -> 0, or X -> a random bit.
+
+    The X bits are free: the D-algorithm proved the target fault is detected
+    whatever they are. Random bits make the vector likely to detect other
+    faults too, so more faults are dropped and fewer searches are needed.
+    One rng for the whole run (seeded with --seed) keeps runs repeatable.
+    """
+    if fill == "zero":
+        return Vector(cube.bits.replace("X", "0"))
+    if fill == "random":
+        return Vector("".join(rng.choice("01") if ch == "X" else ch for ch in cube.bits))
+    raise ValueError(f"unknown fill mode {fill!r}")
+
+
+def compact_reverse(
+    circuit: Circuit, faults: FaultList, vectors: list[Vector]
+) -> list[Vector]:
+    """Reverse-order compaction: drop vectors that add no detected fault.
+
+    Fault-simulate the vectors last to first, with fault dropping. A vector
+    is kept only if it is the first (in that order) to detect some fault.
+    Late vectors were generated for the hard faults, and they usually catch
+    many easy faults too, so the early vectors made for those easy faults
+    become redundant. Every fault detected before is still detected after.
+    Kept vectors stay in their original order.
+    """
+    backwards = vectors[::-1]
+    hits = fault_simulate(circuit, faults, backwards, drop=True)
+    needed = {found[0] for found in hits.values() if found}
+    return [v for i, v in enumerate(backwards) if i in needed][::-1]
+
+
 def run_atpg(config: Config, circuit: Circuit, seed_vectors: list[Vector]) -> Result:
     start = time.process_time()
     evaluated = evaluated_fault_list(circuit, config.collapse)
     status = {f.id: FaultStatus.UNTESTED for f in evaluated.faults}
     vectors: list[Vector] = []
+    rng = random.Random(config.seed)  # X-fill of ATPG cubes
 
     def add(new: list[Vector]) -> None:
         """Keep the new vectors and mark every open fault they detect."""
@@ -53,23 +89,26 @@ def run_atpg(config: Config, circuit: Circuit, seed_vectors: list[Vector]) -> Re
         state = DAlgState(circuit, fault)
         outcome = state.search(config.backtrack_limit, deadline)
         if outcome is FaultStatus.DETECTED:
-            add(fill_vectors([state.test_cube()], "zero", 0))  # step 8: --fill
+            add([fill_cube(state.test_cube(), config.fill, rng)])
             if status[fault.id] is not FaultStatus.DETECTED:
                 raise AssertionError(f"D-algorithm cube misses fault {fault.id}")
         else:
             status[fault.id] = outcome
 
+    detected = [f for f in evaluated.faults if status[f.id] is FaultStatus.DETECTED]
+    final = compact_reverse(circuit, FaultList(detected, evaluated.collapsed), vectors)
     result = Result(
         config=config,
         circuit=circuit,
         uncollapsed=build_fault_list(circuit),
         evaluated=evaluated,
         status=status,
-        vectors=vectors,
+        vectors=final,
         patterns_before_compaction=len(vectors),
     )
-    # Detection table (§8.2): first detecting vector, or all with --no-drop.
-    detections = fault_simulate(circuit, evaluated, vectors, drop=config.drop)
+    # Detection table (§8.2) on the final vectors: first detecting vector,
+    # or all of them with --no-drop.
+    detections = fault_simulate(circuit, evaluated, final, drop=config.drop)
     result.detected_by = {fid: found for fid, found in detections.items() if found}
     result.cpu_time = time.process_time() - start
     return result

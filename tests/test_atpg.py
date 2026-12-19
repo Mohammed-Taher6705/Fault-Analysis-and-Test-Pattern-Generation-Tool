@@ -26,7 +26,7 @@ def test_c17_all_detected_with_dropping(c17):
     assert r.count(DETECTED) == 22
     # fault dropping: far fewer vectors than faults
     assert len(r.vectors) < 22
-    assert r.patterns_before_compaction == len(r.vectors)
+    assert len(r.vectors) <= r.patterns_before_compaction  # compaction (step 9)
     assert all(v.is_complete and len(v.bits) == 5 for v in r.vectors)
     # every detected fault names a vector that exists (§8.3)
     assert set(r.detected_by) == set(r.status)
@@ -43,7 +43,7 @@ def test_dropping_saves_searches(c17, monkeypatch):
 
     monkeypatch.setattr(DAlgState, "search", counting)
     r = run_atpg(config(), c17, [])
-    assert len(calls) == len(r.vectors) < 22  # one search per new vector
+    assert len(calls) == r.patterns_before_compaction < 22  # one search per new vector
 
 
 def test_redundant_circuit_classified():
@@ -60,8 +60,22 @@ def test_backtrack_limit_zero_gives_aborted():
     assert r.count(DETECTED) + r.count(UNDETECTABLE) + r.count(ABORTED) == len(r.status)
 
 
-def test_seed_vectors_are_used_first(c17):
+def test_seed_vectors_are_used_first(c17, monkeypatch):
+    """--vectors are simulated before any search, so they drop faults too.
+
+    (Compaction may remove a seed vector later, so check the counts, not
+    the final vector list.)
+    """
+    calls = []
+    real = DAlgState.search
+
+    def counting(self, *args):
+        calls.append(self.fault.id)
+        return real(self, *args)
+
+    monkeypatch.setattr(DAlgState, "search", counting)
     seeds = [Vector("00000"), Vector("11111")]
     r = run_atpg(config(fill="zero"), c17, seeds)
-    assert r.vectors[:2] == seeds
+    assert r.patterns_before_compaction == len(seeds) + len(calls)
+    assert len(calls) < 9  # without seeds, zero fill needs 9 searches on c17
     assert r.count(DETECTED) == 22
