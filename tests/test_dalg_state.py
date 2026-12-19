@@ -130,3 +130,32 @@ def test_fault_on_gate_output_needs_good_value(c17):
     s.assign(stem(c17, "G1gat"), ZERO)
     assert s.implied_output(g10) == D
     assert s.j_frontier() == []
+
+def test_activate_gate_output_fault(c17):
+    s = state_for(c17, "G10gat", 0)
+    s.activate()
+    assert s.values[stem(c17, "G10gat")] == D
+    assert s.d_frontier() == [gate(c17, "G22gat")]
+    assert s.j_frontier() == [gate(c17, "G10gat")]
+    assert s.stack == []  # forced, not a decision
+
+
+def test_activate_branch_fault_sets_stem_good_value(c17):
+    line = branch(c17, "G11gat", "G16gat")
+    s = DAlgState(c17, Fault(fault_id(line, 1), line, 1))
+    s.activate()
+    assert s.values[line] == DBAR
+    assert s.values[stem(c17, "G11gat")] == ZERO
+    assert s.values[branch(c17, "G11gat", "G19gat")] == X  # implication's job
+    assert s.d_frontier() == [gate(c17, "G16gat")]
+    assert s.j_frontier() == [gate(c17, "G11gat")]
+
+
+def test_activate_pi_fault_needs_no_justification(c17):
+    s = state_for(c17, "G1gat", 1)
+    s.activate()
+    assert s.values[stem(c17, "G1gat")] == DBAR
+    assert s.d_frontier() == [gate(c17, "G10gat")]
+    assert s.j_frontier() == []
+    s.undo_to(0)
+    assert s.values == [X] * 17

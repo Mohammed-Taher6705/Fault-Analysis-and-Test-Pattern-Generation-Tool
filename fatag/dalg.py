@@ -56,7 +56,22 @@ class DAlgState:
         while len(self.trail) > mark:
             line, old = self.trail.pop()
             self.values[line] = old
-        # -- decisions ---------------------------------------------------------
+
+    def activate(self) -> None:
+        """Put the fault effect on the fault site (forced, so not a decision).
+
+        SA0 shows D (good 1 / faulty 0), SA1 shows D-bar. A branch or PO
+        tap has no gate of its own, so its good value has to come from the
+        stem: set the stem now. A gate-output site is left to the
+        J-frontier, and a PI site needs nothing more.
+        """
+        line = self.circuit.lines[self.fault.line]
+        effect = Logic.D if self.fault.stuck_at == 0 else Logic.DBAR
+        self.assign(line.id, effect)
+        if line.kind is not LineKind.STEM:
+            self.assign(self.circuit.stem_line[line.net], GOOD[effect])
+
+    # -- decisions ---------------------------------------------------------
 
     def decide(self, kind: str, gate: int, choices: list[Choice]) -> Choice:
         """Push a decision and return its first choice to try.
