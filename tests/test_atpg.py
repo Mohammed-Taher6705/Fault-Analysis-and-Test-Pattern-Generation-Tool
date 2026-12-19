@@ -1,0 +1,67 @@
+"""ATPG driver: every fault classified, fault dropping, seed vectors."""
+
+from pathlib import Path
+
+from fatag.atpg import run_atpg
+from fatag.dalg import DAlgState
+from fatag.model import Config, FaultStatus, Vector
+from fatag.parser import parse_bench
+from tests.test_dalg_state import c17  # noqa: F401
+from tests.test_search import REDUNDANT, TWO_PATHS
+
+DETECTED, UNDETECTABLE, ABORTED = (
+    FaultStatus.DETECTED,
+    FaultStatus.UNDETECTABLE,
+    FaultStatus.ABORTED,
+)
+
+
+def config(**kw):
+    return Config(netlist=Path("x.bench"), **kw)
+
+
+def test_c17_all_detected_with_dropping(c17):
+    r = run_atpg(config(), c17, [])
+    assert len(r.status) == 22
+    assert r.count(DETECTED) == 22
+    # fault dropping: far fewer vectors than faults
+    assert len(r.vectors) < 22
+    assert r.patterns_before_compaction == len(r.vectors)
+    assert all(v.is_complete and len(v.bits) == 5 for v in r.vectors)
+    # every detected fault names a vector that exists (§8.3)
+    assert set(r.detected_by) == set(r.status)
+    assert all(0 <= i < len(r.vectors) for hits in r.detected_by.values() for i in hits)
+
+
+def test_dropping_saves_searches(c17, monkeypatch):
+    calls = []
+    real = DAlgState.search
+
+    def counting(self, limit):
+        calls.append(self.fault.id)
+        return real(self, limit)
+
+    monkeypatch.setattr(DAlgState, "search", counting)
+    r = run_atpg(config(), c17, [])
+    assert len(calls) == len(r.vectors) < 22  # one search per new vector
+
+
+def test_redundant_circuit_classified():
+    c = parse_bench(REDUNDANT, "redundant")
+    r = run_atpg(config(), c, [])
+    assert r.count(UNDETECTABLE) >= 1
+    assert r.count(DETECTED) + r.count(UNDETECTABLE) + r.count(ABORTED) == len(r.status)
+
+
+def test_backtrack_limit_zero_gives_aborted():
+    c = parse_bench(TWO_PATHS, "two_paths")
+    r = run_atpg(config(backtrack_limit=0, collapse="none"), c, [])
+    assert r.count(ABORTED) >= 1
+    assert r.count(DETECTED) + r.count(UNDETECTABLE) + r.count(ABORTED) == len(r.status)
+
+
+def test_seed_vectors_are_used_first(c17):
+    seeds = [Vector("00000"), Vector("11111")]
+    r = run_atpg(config(fill="zero"), c17, seeds)
+    assert r.vectors[:2] == seeds
+    assert r.count(DETECTED) == 22
