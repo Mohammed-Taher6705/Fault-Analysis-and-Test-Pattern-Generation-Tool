@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 
 from fatag.faults import gate_input_lines
 from fatag.logic5 import GOOD, PAIR_TO_VALUE, eval_gate5
-from fatag.model import Circuit, Fault, LineKind, Logic, GateType, Vector
+from fatag.model import Circuit, Fault, LineKind, Logic, GateType, Vector, FaultStatus
 from fatag.faults import CONTROLLING, gate_input_lines
 
 X = Logic.X
@@ -60,6 +60,7 @@ class DAlgState:
         for g, ln in enumerate(self.out_line):
             self.gates_on[ln].append(g)
         self.pending: list[int] = []  # lines set but not yet implied
+        self.backtracks = 0  # times search() went back to an older choice
 
     # -- values and undo ---------------------------------------------------
 
@@ -274,7 +275,40 @@ class DAlgState:
         return Vector("".join(
             chars[GOOD[self.values[self.circuit.stem_line[pi]]]] for pi in self.circuit.pis
         ))
-    
+
+    # -- search ------------------------------------------------------------
+
+    def search(self, backtrack_limit: int) -> FaultStatus:
+        """The whole D-algorithm for this one fault.
+
+        Loop: D-drive until D/D-bar is at a PO, then justify until the
+        J-frontier is empty. On any conflict, backtrack to the newest
+        decision that still has an untried choice and go on from there.
+
+        DETECTED: test_cube() now holds a test.
+        UNDETECTABLE: every choice was tried and failed (fault redundant).
+        ABORTED: more than backtrack_limit backtracks were needed.
+        """
+        self.backtracks = 0
+        self.activate()
+        ok = self.imply()
+        while True:
+            if ok:
+                if not self.fault_at_po():
+                    ok = self.d_drive()
+                elif self.j_frontier():
+                    ok = self.justify()
+                else:
+                    return FaultStatus.DETECTED
+                continue
+            if self.backtracks >= backtrack_limit:
+                return FaultStatus.ABORTED
+            choice = self.backtrack()
+            if choice is None:
+                return FaultStatus.UNDETECTABLE
+            self.backtracks += 1
+            ok = self.apply(choice)
+            
     # -- decisions ---------------------------------------------------------
 
     def decide(self, kind: str, gate: int, choices: list[Choice]) -> Choice:
