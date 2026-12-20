@@ -1,0 +1,11 @@
+# Small circuit with redundant faults: y = a OR (a AND b) is just a,
+# and z = c AND (NOT c) AND b is always 0.
+INPUT(a)
+INPUT(b)
+INPUT(c)
+OUTPUT(y)
+OUTPUT(z)
+t = AND(a, b)
+y = OR(a, t)
+n = NOT(c)
+z = AND(c, n, b)

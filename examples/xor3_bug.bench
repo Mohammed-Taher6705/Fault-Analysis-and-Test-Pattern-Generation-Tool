@@ -1,0 +1,13 @@
+# D-algorithm bug: some faults on i3 are detectable but are called
+# UNDETECTABLE, because D-drive through the 3-input XNOR g0 only tries
+# the side inputs (i1, i2) at 00 and 11, never 01 or 10.
+# Run: python scripts/check_atpg.py examples/xor3_bug.bench --no-random
+INPUT(i0)
+INPUT(i1)
+INPUT(i2)
+INPUT(i3)
+OUTPUT(i0)
+OUTPUT(g2)
+g0 = XNOR(i3, i1, i2)
+g1 = XNOR(g0, i3)
+g2 = NAND(g1, g0)
