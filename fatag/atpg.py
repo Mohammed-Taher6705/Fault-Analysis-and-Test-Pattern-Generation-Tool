@@ -6,7 +6,8 @@ For each fault of the evaluated list that is still untested:
      against every fault still open, so the faults it also catches are
      dropped and never searched;
   3. UNDETECTABLE (search exhausted) or ABORTED (limit hit): record it.
-At the end, reverse-order compaction removes vectors that add nothing.
+Optionally a random-pattern phase runs first. At the end, reverse-order
+compaction removes vectors that add nothing.
 --time-limit is one CPU budget (time.process_time, user + system, §9.3)
 for the whole run; once it is spent, every fault not yet decided is ABORTED.
 Vectors given with --vectors are simulated first, as seed patterns (§5.2).
@@ -25,6 +26,7 @@ from fatag.model import Circuit, Config, FaultList, FaultStatus, Result, Vector
 from fatag.vectors import fill_vectors
 
 OPEN = (FaultStatus.UNTESTED, FaultStatus.ABORTED)  # a new vector may still detect these
+RANDOM_PATTERNS = 256  # random phase the CLI runs before the D-algorithm (§7)
 
 
 def fill_cube(cube: Vector, fill: str, rng: random.Random) -> Vector:
@@ -60,7 +62,19 @@ def compact_reverse(
     return [v for i, v in enumerate(backwards) if i in needed][::-1]
 
 
-def run_atpg(config: Config, circuit: Circuit, seed_vectors: list[Vector]) -> Result:
+def run_atpg(
+    config: Config,
+    circuit: Circuit,
+    seed_vectors: list[Vector],
+    random_patterns: int = 0,
+) -> Result:
+    """Classify every fault; see the module docstring.
+
+    random_patterns > 0 first fault-simulates that many random vectors
+    (seeded with --seed). They catch most easy faults for almost nothing,
+    so the D-algorithm only searches for the hard ones; compaction later
+    removes the random vectors that turned out to be useless.
+    """
     start = time.process_time()
     evaluated = evaluated_fault_list(circuit, config.collapse)
     status = {f.id: FaultStatus.UNTESTED for f in evaluated.faults}
@@ -78,6 +92,10 @@ def run_atpg(config: Config, circuit: Circuit, seed_vectors: list[Vector]) -> Re
 
     if seed_vectors:
         add(fill_vectors(seed_vectors, config.fill, config.seed))
+    if random_patterns:
+        width = len(circuit.pis)
+        add([Vector("".join(rng.choice("01") for _ in range(width)))
+             for _ in range(random_patterns)])
 
     deadline = start + config.time_limit  # one CPU budget for the whole run
     for fault in evaluated.faults:

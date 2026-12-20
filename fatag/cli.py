@@ -16,7 +16,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import NoReturn
 
-from fatag.atpg import run_atpg
+from fatag.atpg import RANDOM_PATTERNS, run_atpg
 from fatag.faults import build_fault_list, collapse
 from fatag.faultsim import run_fault_simulation
 from fatag.model import Circuit, Config, FaultStatus, NetlistError, Result, Vector
@@ -135,7 +135,7 @@ def run(config: Config, circuit: Circuit, vectors: list[Vector]) -> None:
     if config.mode == "faultsim":
         print_fault_simulation(run_fault_simulation(config, circuit, vectors))
     else:
-        print_atpg(run_atpg(config, circuit, vectors))
+        print_atpg(run_atpg(config, circuit, vectors, RANDOM_PATTERNS))
 
 
 def percent(part: int, whole: int) -> str:

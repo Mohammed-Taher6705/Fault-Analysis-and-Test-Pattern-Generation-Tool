@@ -79,3 +79,20 @@ def test_seed_vectors_are_used_first(c17, monkeypatch):
     assert r.patterns_before_compaction == len(seeds) + len(calls)
     assert len(calls) < 9  # without seeds, zero fill needs 9 searches on c17
     assert r.count(DETECTED) == 22
+
+
+def test_random_phase_drops_easy_faults(c17, monkeypatch):
+    """64 random vectors already detect every c17 fault: no search needed."""
+    calls = []
+    real = DAlgState.search
+
+    def counting(self, *args):
+        calls.append(self.fault.id)
+        return real(self, *args)
+
+    monkeypatch.setattr(DAlgState, "search", counting)
+    r = run_atpg(config(), c17, [], random_patterns=64)
+    assert calls == []
+    assert r.count(DETECTED) == 22
+    assert r.patterns_before_compaction == 64
+    assert len(r.vectors) < 64  # compaction removes the useless random ones
