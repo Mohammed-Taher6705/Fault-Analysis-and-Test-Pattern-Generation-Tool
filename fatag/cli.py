@@ -12,11 +12,11 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Sequence
-from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import NoReturn
 
 from fatag.atpg import RANDOM_PATTERNS, run_atpg
+from fatag.coverage import compute_coverage, percent
 from fatag.faults import build_fault_list, collapse
 from fatag.faultsim import run_fault_simulation
 from fatag.model import Circuit, Config, FaultStatus, NetlistError, Result, Vector
@@ -133,17 +133,13 @@ def run(config: Config, circuit: Circuit, vectors: list[Vector]) -> None:
     print_fault_list(config, circuit)
     print()
     if config.mode == "faultsim":
-        print_fault_simulation(run_fault_simulation(config, circuit, vectors))
+        result = run_fault_simulation(config, circuit, vectors)
+        print_fault_simulation(result)
     else:
-        print_atpg(run_atpg(config, circuit, vectors, RANDOM_PATTERNS))
-
-
-def percent(part: int, whole: int) -> str:
-    """Two decimals, rounded half-up (§4.4); N/A when whole is 0."""
-    if whole == 0:
-        return "N/A"
-    value = Decimal(100 * part) / Decimal(whole)
-    return f"{value.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)}%"
+        result = run_atpg(config, circuit, vectors, RANDOM_PATTERNS)
+        print_atpg(result)
+    print()
+    print("\n".join(compute_coverage(result).report_lines()))
 
 
 def print_fault_simulation(result: Result) -> None:
