@@ -94,5 +94,6 @@ def test_random_phase_drops_easy_faults(c17, monkeypatch):
     r = run_atpg(config(), c17, [], random_patterns=64)
     assert calls == []
     assert r.count(DETECTED) == 22
-    assert r.patterns_before_compaction == 64
-    assert len(r.vectors) < 64  # compaction removes the useless random ones
+    # the random phase keeps only vectors that detect a new fault
+    assert r.patterns_before_compaction < 64
+    assert len(r.vectors) <= r.patterns_before_compaction

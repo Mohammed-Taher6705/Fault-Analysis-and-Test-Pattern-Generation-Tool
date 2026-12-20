@@ -39,13 +39,34 @@ from fatag.vectors import fill_vectors
 
 
 class ConeCache:
-    """Fan-out cones in topological order, computed once per start gate set."""
+    """Fan-out cones in topological order, computed once per start gate set.
+
+    Building cones is the expensive part of fault simulation, and ATPG calls
+    fault_simulate hundreds of times on the same circuit, so the cache is
+    kept between calls: ConeCache.for_circuit(circuit) hands back the same
+    cache for the same Circuit object (it remembers the last few circuits).
+    """
+
+    _recent: list[tuple[Circuit, ConeCache]] = []  # newest last
+    _KEEP = 4
 
     def __init__(self, circuit: Circuit) -> None:
         self.circuit = circuit
         # gate id -> position in topo_order, used to sort a cone
         self.position = {g: i for i, g in enumerate(circuit.topo_order)}
         self._cache: dict[tuple[int, ...], list[int]] = {}
+
+    @classmethod
+    def for_circuit(cls, circuit: Circuit) -> ConeCache:
+        """The shared cache for this exact Circuit object (built on first use)."""
+        for i, (known, cache) in enumerate(cls._recent):
+            if known is circuit:
+                cls._recent.append(cls._recent.pop(i))  # mark as most recent
+                return cache
+        cache = cls(circuit)
+        cls._recent.append((circuit, cache))
+        del cls._recent[: -cls._KEEP]
+        return cache
 
     def cone(self, start_gates: list[int]) -> list[int]:
         """Every gate reachable from start_gates (included), in topo order."""
@@ -140,6 +161,7 @@ def fault_simulate(
     vectors: list[Vector],
     drop: bool = True,
     block: int = 64,
+    cones: ConeCache | None = None,
 ) -> dict[int, list[int]]:
     """Fault id -> indices (0-based) of the vectors that detect it.
 
@@ -151,10 +173,12 @@ def fault_simulate(
 
     Vectors must be complete (0/1 only); X-fill happens before this call.
     Every fault in the list gets an entry; [] means not detected.
+    cones: leave it out to reuse the circuit's shared cache (see ConeCache).
     """
     if block < 1:
         raise ValueError("block must be at least 1")
-    cones = ConeCache(circuit)
+    if cones is None:
+        cones = ConeCache.for_circuit(circuit)
     detections: dict[int, list[int]] = {f.id: [] for f in fault_list.faults}
     alive = list(fault_list.faults)  # faults still simulated
     for base in range(0, len(vectors), block):

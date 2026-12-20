@@ -21,12 +21,14 @@ import time
 
 from fatag.dalg import DAlgState
 from fatag.faults import build_fault_list, evaluated_fault_list
-from fatag.faultsim import fault_simulate
+from fatag.faultsim import ConeCache, fault_simulate
 from fatag.model import Circuit, Config, FaultList, FaultStatus, Result, Vector
+from fatag.random_phase import random_phase
 from fatag.vectors import fill_vectors
 
-OPEN = (FaultStatus.UNTESTED, FaultStatus.ABORTED)  # a new vector may still detect these
-RANDOM_PATTERNS = 256  # random phase the CLI runs before the D-algorithm (§7)
+# A new vector may still detect these.
+OPEN = (FaultStatus.UNTESTED, FaultStatus.ABORTED)
+RANDOM_PATTERNS = 4096  # cap on the random phase; it stops earlier at < 1% gain
 
 
 def fill_cube(cube: Vector, fill: str, rng: random.Random) -> Vector:
@@ -40,7 +42,9 @@ def fill_cube(cube: Vector, fill: str, rng: random.Random) -> Vector:
     if fill == "zero":
         return Vector(cube.bits.replace("X", "0"))
     if fill == "random":
-        return Vector("".join(rng.choice("01") if ch == "X" else ch for ch in cube.bits))
+        return Vector(
+            "".join(rng.choice("01") if ch == "X" else ch for ch in cube.bits)
+        )
     raise ValueError(f"unknown fill mode {fill!r}")
 
 
@@ -70,21 +74,26 @@ def run_atpg(
 ) -> Result:
     """Classify every fault; see the module docstring.
 
-    random_patterns > 0 first fault-simulates that many random vectors
-    (seeded with --seed). They catch most easy faults for almost nothing,
-    so the D-algorithm only searches for the hard ones; compaction later
-    removes the random vectors that turned out to be useless.
+    random_patterns > 0 first runs the random phase (fatag.random_phase):
+    seeded blocks of 64 random vectors, at most random_patterns of them,
+    stopping once a block detects < 1% of the faults. They catch most easy
+    faults for almost nothing, so the D-algorithm only searches for the
+    hard ones. Only random vectors that detect a new fault are kept.
     """
     start = time.process_time()
     evaluated = evaluated_fault_list(circuit, config.collapse)
     status = {f.id: FaultStatus.UNTESTED for f in evaluated.faults}
     vectors: list[Vector] = []
-    rng = random.Random(config.seed)  # X-fill of ATPG cubes
+    rng = random.Random(config.seed)  # random phase and X-fill of cubes
+    cones = ConeCache.for_circuit(circuit)  # one cone cache for the whole run
+    deadline = start + config.time_limit  # one CPU budget for the whole run
 
     def add(new: list[Vector]) -> None:
         """Keep the new vectors and mark every open fault they detect."""
         open_faults = [f for f in evaluated.faults if status[f.id] in OPEN]
-        hits = fault_simulate(circuit, FaultList(open_faults, evaluated.collapsed), new)
+        hits = fault_simulate(
+            circuit, FaultList(open_faults, evaluated.collapsed), new, cones=cones
+        )
         for fault_id, found in hits.items():
             if found:
                 status[fault_id] = FaultStatus.DETECTED
@@ -93,11 +102,18 @@ def run_atpg(
     if seed_vectors:
         add(fill_vectors(seed_vectors, config.fill, config.seed))
     if random_patterns:
-        width = len(circuit.pis)
-        add([Vector("".join(rng.choice("01") for _ in range(width)))
-             for _ in range(random_patterns)])
-
-    deadline = start + config.time_limit  # one CPU budget for the whole run
+        open_faults = [f for f in evaluated.faults if status[f.id] in OPEN]
+        phase = random_phase(
+            circuit,
+            FaultList(open_faults, evaluated.collapsed),
+            rng,
+            max_vectors=random_patterns,
+            deadline=deadline,
+            cones=cones,
+        )
+        for fault_id in phase.detected:
+            status[fault_id] = FaultStatus.DETECTED
+        vectors.extend(phase.vectors)
     for fault in evaluated.faults:
         if status[fault.id] is not FaultStatus.UNTESTED:
             continue  # dropped: an earlier vector already detects it
