@@ -5,7 +5,6 @@ from fatag.faults import build_fault_list, evaluated_fault_list, fault_label
 from fatag.faultsim import fault_simulate
 from fatag.model import FaultList, FaultStatus, Vector
 from fatag.parser import parse_bench
-from tests.test_dalg_state import c17  # noqa: F401
 
 # b fans out to both NORs. Driving only one path always conflicts:
 # the other NOR then sees D on b and can never be 1 (the non-controlling

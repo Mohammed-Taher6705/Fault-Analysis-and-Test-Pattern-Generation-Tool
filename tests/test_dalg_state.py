@@ -1,19 +1,11 @@
 """D-algorithm data structures on c17: trail undo, decision stack, frontiers."""
 
-import pytest
 
 from fatag.dalg import DAlgState
 from fatag.faults import fault_id
 from fatag.model import Fault, LineKind, Logic
-from fatag.parser import parse_bench
-from tests.c17_golden import C17_BENCH
 
 ZERO, ONE, X, D, DBAR = Logic.ZERO, Logic.ONE, Logic.X, Logic.D, Logic.DBAR
-
-
-@pytest.fixture
-def c17():
-    return parse_bench(C17_BENCH, "c17")
 
 
 def stem(circuit, name):
@@ -130,6 +122,7 @@ def test_fault_on_gate_output_needs_good_value(c17):
     s.assign(stem(c17, "G1gat"), ZERO)
     assert s.implied_output(g10) == D
     assert s.j_frontier() == []
+
 
 def test_activate_gate_output_fault(c17):
     s = state_for(c17, "G10gat", 0)

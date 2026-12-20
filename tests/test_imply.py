@@ -3,7 +3,7 @@
 from fatag.dalg import DAlgState
 from fatag.faults import fault_id
 from fatag.model import Fault, Logic
-from tests.test_dalg_state import branch, c17, stem, state_for  # noqa: F401
+from tests.test_dalg_state import branch, state_for, stem
 
 ZERO, ONE, X, D, DBAR = Logic.ZERO, Logic.ONE, Logic.X, Logic.D, Logic.DBAR
 

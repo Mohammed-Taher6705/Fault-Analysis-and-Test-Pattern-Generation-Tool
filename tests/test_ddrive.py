@@ -1,7 +1,7 @@
 """D-algorithm D-drive on c17: frontier choices, propagation to a PO."""
 
 from fatag.model import Logic
-from tests.test_dalg_state import branch, c17, gate, stem, state_for  # noqa: F401
+from tests.test_dalg_state import branch, gate, state_for, stem
 
 ZERO, ONE, X, D, DBAR = Logic.ZERO, Logic.ONE, Logic.X, Logic.D, Logic.DBAR
 

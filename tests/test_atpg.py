@@ -6,7 +6,6 @@ from fatag.atpg import run_atpg
 from fatag.dalg import DAlgState
 from fatag.model import Config, FaultStatus, Vector
 from fatag.parser import parse_bench
-from tests.test_dalg_state import c17  # noqa: F401
 from tests.test_search import REDUNDANT, TWO_PATHS
 
 DETECTED, UNDETECTABLE, ABORTED = (

@@ -7,7 +7,6 @@ import pytest
 
 from fatag.atpg import fill_cube, run_atpg
 from fatag.model import Config, FaultStatus, Vector
-from tests.test_dalg_state import c17  # noqa: F401
 
 
 def config(**kw):
@@ -23,7 +22,7 @@ def test_random_fill_keeps_care_bits_and_is_repeatable():
     a = fill_cube(cube, "random", random.Random(7))
     b = fill_cube(cube, "random", random.Random(7))
     assert a == b and a.is_complete
-    assert all(c == f for c, f in zip(cube.bits, a.bits) if c != "X")
+    assert all(c == f for c, f in zip(cube.bits, a.bits, strict=True) if c != "X")
 
 
 def test_unknown_fill_mode():

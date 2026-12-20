@@ -6,7 +6,6 @@ from fatag.atpg import compact_reverse, run_atpg
 from fatag.faults import evaluated_fault_list
 from fatag.faultsim import detected_ids, fault_simulate
 from fatag.model import Config, FaultStatus, Vector
-from tests.test_dalg_state import c17  # noqa: F401
 
 
 def test_duplicate_vector_is_dropped(c17):
@@ -18,7 +17,13 @@ def test_duplicate_vector_is_dropped(c17):
 def test_fewer_vectors_same_coverage(c17):
     """00011 adds nothing that the vectors after it do not already detect."""
     faults = evaluated_fault_list(c17, "equiv")
-    vectors = [Vector("00000"), Vector("00011"), Vector("11100"), Vector("01110"), Vector("10011")]
+    vectors = [
+        Vector("00000"),
+        Vector("00011"),
+        Vector("11100"),
+        Vector("01110"),
+        Vector("10011"),
+    ]
     before = detected_ids(fault_simulate(c17, faults, vectors))
     kept = compact_reverse(c17, faults, vectors)
     after = detected_ids(fault_simulate(c17, faults, kept))
