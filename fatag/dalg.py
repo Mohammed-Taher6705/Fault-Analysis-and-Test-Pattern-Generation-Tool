@@ -14,6 +14,7 @@ what it was before the decision. Nothing is ever copied.
 
 from __future__ import annotations
 
+import itertools
 import math
 import time
 from dataclasses import dataclass, field
@@ -163,7 +164,7 @@ class DAlgState:
             return self.set_value(lines[0], out)
         if gtype is GateType.NOT:
             return self.set_value(lines[0], Logic(1 - out))
-        unknown = [ln for ln, v in zip(lines, vals) if v == X]
+        unknown = [ln for ln, v in zip(lines, vals, strict=True) if v == X]
         if gtype in CONTROLLING:
             c, o = CONTROLLING[gtype]  # any input at c gives output o
             if out != o:  # no input may be controlling
@@ -186,16 +187,22 @@ class DAlgState:
 
         AND/NAND/OR/NOR: every X side input gets the non-controlling value,
         so the gate's output is decided by the fault effect alone.
-        XOR/XNOR: any 0/1 on the side inputs lets D through; try all 0,
-        then all 1 (ISCAS XORs have 2 inputs, so that covers every case).
+        XOR/XNOR: any 0/1 side values let D through; try every combination
+        (mixed values matter on gates with 3 or more inputs).
         """
         gtype = self.circuit.gates[gate].type
-        side = [ln for ln, v in zip(self.in_lines[gate], self.inputs(gate)) if v == X]
+        side = [
+            ln
+            for ln, v in zip(self.in_lines[gate], self.inputs(gate), strict=True)
+            if v == X
+        ]
         if gtype in CONTROLLING:
             c, _ = CONTROLLING[gtype]
             return [[(ln, Logic(1 - c)) for ln in side]]
         if gtype in (GateType.XOR, GateType.XNOR):
-            return [[(ln, Logic.ZERO) for ln in side], [(ln, Logic.ONE) for ln in side]]
+            # every 0/1 combination of the X side inputs (2^k choices)
+            combos = itertools.product((Logic.ZERO, Logic.ONE), repeat=len(side))
+            return [list(zip(side, combo, strict=True)) for combo in combos]
         return [[]]  # NOT/BUFF: nothing to choose, implication drives it
 
     def apply(self, choice: Choice) -> bool:
@@ -237,7 +244,11 @@ class DAlgState:
         the last one by parity. A fault on the output asks for its good side.
         """
         gtype = self.circuit.gates[gate].type
-        unknown = [ln for ln, v in zip(self.in_lines[gate], self.inputs(gate)) if v == X]
+        unknown = [
+            ln
+            for ln, v in zip(self.in_lines[gate], self.inputs(gate), strict=True)
+            if v == X
+        ]
         if not unknown:
             return []
         if gtype in CONTROLLING:
@@ -258,7 +269,10 @@ class DAlgState:
         way left or the first choice conflicts.
         """
         frontier = self.j_frontier()
-        gate = max(frontier, key=lambda g: self.circuit.nets[self.circuit.gates[g].output].level)
+        gate = max(
+            frontier,
+            key=lambda g: self.circuit.nets[self.circuit.gates[g].output].level,
+        )
         choices = self.justify_choices(gate)
         if not choices:
             return False
@@ -274,9 +288,12 @@ class DAlgState:
     def test_cube(self) -> Vector:
         """PI values of the good circuit, X where the search left a PI free."""
         chars = {Logic.ZERO: "0", Logic.ONE: "1", X: "X"}
-        return Vector("".join(
-            chars[GOOD[self.values[self.circuit.stem_line[pi]]]] for pi in self.circuit.pis
-        ))
+        return Vector(
+            "".join(
+                chars[GOOD[self.values[self.circuit.stem_line[pi]]]]
+                for pi in self.circuit.pis
+            )
+        )
 
     # -- search ------------------------------------------------------------
 

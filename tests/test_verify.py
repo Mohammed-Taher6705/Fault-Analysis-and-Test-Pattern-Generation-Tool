@@ -253,9 +253,6 @@ def test_exhaustive_has_a_test_for_the_xor3_fault():
     assert exhaustive_detectable(c, named(c, "i3 SA0")) is not None
 
 
-@pytest.mark.xfail(
-    strict=True, reason="D-algorithm D-drive misses mixed side values on 3-input XOR"
-)
 def test_dalg_on_three_input_xor():
     c = parse_bench(XOR3_BUG)
     state = DAlgState(c, named(c, "i3 SA0"))
