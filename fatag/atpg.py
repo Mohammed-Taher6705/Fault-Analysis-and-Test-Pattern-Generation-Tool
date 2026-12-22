@@ -6,8 +6,9 @@ For each fault of the evaluated list that is still untested:
      against every fault still open, so the faults it also catches are
      dropped and never searched;
   3. UNDETECTABLE (search exhausted) or ABORTED (limit hit): record it.
-Optionally a random-pattern phase runs first, then a random tail with no gain rule. At the end, reverse-order
-compaction removes vectors that add nothing.
+  Optionally a random-pattern phase runs first, then a random tail with no
+  gain rule. At the end, reverse-order compaction removes vectors that add
+  nothing.
 --time-limit is one CPU budget (time.process_time, user + system, §9.3)
 for the whole run; once it is spent, every fault not yet decided is ABORTED.
 Vectors given with --vectors are simulated first, as seed patterns (§5.2).
@@ -30,6 +31,7 @@ from fatag.vectors import fill_vectors
 OPEN = (FaultStatus.UNTESTED, FaultStatus.ABORTED)
 RANDOM_PATTERNS = 4096  # cap on the random phase; it stops earlier at < 1% gain
 TAIL_PATTERNS = 16384  # random tail: no gain rule, catches random-easy leftovers
+
 
 def fill_cube(cube: Vector, fill: str, rng: random.Random) -> Vector:
     """X-fill one test cube (--fill, §5.3): X -> 0, or X -> a random bit.

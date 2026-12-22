@@ -2,7 +2,8 @@
 
 import pytest
 
-from fatag.cli import build_arg_parser, main, make_config, percent
+from fatag.cli import build_arg_parser, main, make_config
+from fatag.coverage import percent
 from fatag.faultsim import run_fault_simulation
 from fatag.model import FaultStatus, Vector
 from fatag.parser import parse_bench

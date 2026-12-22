@@ -85,8 +85,8 @@ def test_junk_vector_files_never_crash(seed, tmp_path, capsys):
     vectors = tmp_path / "v.vec"
     vectors.write_text(text, encoding="utf-8")
     argv = [C17, "--mode", "faultsim", "--vectors", vectors]
+    argv += ["--out", tmp_path / "r.txt"]  # never write next to benchmarks/c17
     assert run_cli(argv, capsys) in (0, 1)
-
 
 def test_deep_chain_has_no_recursion_error(tmp_path, capsys):
     n = 5000  # far deeper than Python's default recursion limit of 1000
@@ -101,7 +101,8 @@ def test_memory_on_largest_benchmark():
     path = ROOT / "benchmarks" / "c7552.bench"
     tracemalloc.start()
     try:
-        run_atpg(Config(netlist=path, time_limit=2), read_bench(path), [], RANDOM_PATTERNS)
+        config = Config(netlist=path, time_limit=2)
+        run_atpg(config, read_bench(path), [], RANDOM_PATTERNS)
         _, peak = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()
