@@ -83,6 +83,7 @@ def test_cli_exits_zero(name, tmp_path, capsys):
     assert code == 0
     assert capsys.readouterr().err == ""
 
+
 @pytest.mark.parametrize(
     "name, target", [("c432", 99), ("c499", 99), ("c880", 99), ("c1908", 98)]
 )

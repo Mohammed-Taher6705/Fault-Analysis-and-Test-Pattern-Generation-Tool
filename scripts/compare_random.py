@@ -29,8 +29,14 @@ DEFAULT = ["c432", "c499", "c880", "c1908"]
 RANDOM_ONLY_CAP = 16384  # random vectors tried in the random-only run
 BLUE, ORANGE = "#257de0", "#f47230"  # ATPG, random-only
 COLUMNS = [
-    "circuit", "faults", "random_vectors", "random_fc",
-    "atpg_patterns", "atpg_fc", "atpg_tc", "atpg_ae",
+    "circuit",
+    "faults",
+    "random_vectors",
+    "random_fc",
+    "atpg_patterns",
+    "atpg_fc",
+    "atpg_tc",
+    "atpg_ae",
 ]
 
 Curve = list[tuple[int, float]]  # (patterns applied, FC %)
@@ -87,9 +93,13 @@ def plot(name: str, atpg: Curve, rand: Curve, path: Path) -> None:
         xs, ys = zip(*points, strict=True)
         ax.plot(xs, ys, color=color, linewidth=2, label=label)
         ax.annotate(
-            f"{ys[-1]:.2f}% ({xs[-1]})", (xs[-1], ys[-1]),
-            textcoords="offset points", xytext=(4, 0),
-            va="center", fontsize=9, color="#191919",
+            f"{ys[-1]:.2f}% ({xs[-1]})",
+            (xs[-1], ys[-1]),
+            textcoords="offset points",
+            xytext=(4, 0),
+            va="center",
+            fontsize=9,
+            color="#191919",
         )
     ax.set_xscale("log")
     ax.set_xlabel("Test patterns applied (log scale)")
@@ -123,8 +133,12 @@ def main() -> int:
         result = run_atpg(config, circuit, [], RANDOM_PATTERNS)
         cov = compute_coverage(result)
         rand, tried, found = random_curve(circuit, config, args.cap)
-        plot(path.stem, atpg_curve(result), rand,
-             args.out_dir / f"coverage_{path.stem}.png")
+        plot(
+            path.stem,
+            atpg_curve(result),
+            rand,
+            args.out_dir / f"coverage_{path.stem}.png",
+        )
         row = {
             "circuit": path.stem,
             "faults": cov.total,
@@ -136,8 +150,10 @@ def main() -> int:
             "atpg_ae": cov.atpg_effectiveness.rstrip("%"),
         }
         rows.append(row)
-        print(f"{path.stem:>6}: random {row['random_fc']}% with {tried} vectors, "
-              f"ATPG {row['atpg_fc']}% with {row['atpg_patterns']} patterns")
+        print(
+            f"{path.stem:>6}: random {row['random_fc']}% with {tried} vectors, "
+            f"ATPG {row['atpg_fc']}% with {row['atpg_patterns']} patterns"
+        )
     with (args.out_dir / "random_vs_dalg.csv").open(
         "w", newline="", encoding="utf-8"
     ) as f:

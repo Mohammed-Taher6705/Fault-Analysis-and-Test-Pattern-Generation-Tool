@@ -1,6 +1,5 @@
 """D-algorithm data structures on c17: trail undo, decision stack, frontiers."""
 
-
 from fatag.dalg import DAlgState
 from fatag.faults import fault_id
 from fatag.model import Fault, LineKind, Logic

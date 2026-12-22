@@ -22,9 +22,21 @@ from fatag.model import Config, FaultStatus
 from fatag.parser import read_bench
 
 COLUMNS = [
-    "circuit", "pis", "pos", "gates", "depth", "faults",
-    "detected", "undetectable", "aborted", "fc", "tc", "ae",
-    "patterns_before", "patterns_after", "cpu_s",
+    "circuit",
+    "pis",
+    "pos",
+    "gates",
+    "depth",
+    "faults",
+    "detected",
+    "undetectable",
+    "aborted",
+    "fc",
+    "tc",
+    "ae",
+    "patterns_before",
+    "patterns_after",
+    "cpu_s",
 ]
 
 

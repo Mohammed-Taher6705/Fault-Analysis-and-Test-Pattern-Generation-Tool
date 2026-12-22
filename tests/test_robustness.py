@@ -88,6 +88,7 @@ def test_junk_vector_files_never_crash(seed, tmp_path, capsys):
     argv += ["--out", tmp_path / "r.txt"]  # never write next to benchmarks/c17
     assert run_cli(argv, capsys) in (0, 1)
 
+
 def test_deep_chain_has_no_recursion_error(tmp_path, capsys):
     n = 5000  # far deeper than Python's default recursion limit of 1000
     lines = ["INPUT(a0)", f"OUTPUT(a{n})"]

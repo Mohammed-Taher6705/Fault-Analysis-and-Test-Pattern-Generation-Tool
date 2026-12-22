@@ -11,9 +11,21 @@ ROOT = Path(__file__).resolve().parent.parent
 def test_compare_random_on_c17(tmp_path):
     pytest.importorskip("matplotlib")
     subprocess.run(
-        [sys.executable, "scripts/compare_random.py", "benchmarks/c17.bench",
-         "--time-limit", "5", "--cap", "256", "--out-dir", str(tmp_path)],
-        cwd=ROOT, check=True, capture_output=True, text=True,
+        [
+            sys.executable,
+            "scripts/compare_random.py",
+            "benchmarks/c17.bench",
+            "--time-limit",
+            "5",
+            "--cap",
+            "256",
+            "--out-dir",
+            str(tmp_path),
+        ],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
     )
     with (tmp_path / "random_vs_dalg.csv").open(newline="", encoding="utf-8") as f:
         (row,) = csv.DictReader(f)
