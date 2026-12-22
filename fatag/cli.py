@@ -17,11 +17,10 @@ from pathlib import Path
 from typing import NoReturn
 
 from fatag.atpg import RANDOM_PATTERNS, run_atpg
-from fatag.coverage import compute_coverage, percent
-from fatag.faults import build_fault_list, collapse
 from fatag.faultsim import run_fault_simulation
-from fatag.model import Circuit, Config, FaultStatus, NetlistError, Result, Vector
+from fatag.model import Circuit, Config, NetlistError, Vector
 from fatag.parser import parse_bench
+from fatag.report import render
 from fatag.vectors import VectorFileError, parse_vectors
 
 # Codes for exit-1 errors. §6 only defines E01-E10 (netlist errors), so these
@@ -117,80 +116,17 @@ def load_vectors(config: Config, circuit: Circuit) -> list[Vector]:
 
 
 def run(config: Config, circuit: Circuit, vectors: list[Vector]) -> None:
-    """TEMPORARY until the reporter (§8) exists: print statistics and results.
-
-    Later this builds the Result and writes the report files, only after
-    every step has succeeded (so no partial report on an error exit).
-    """
-    types = " ".join(f"{t.value}:{n}" for t, n in circuit.gate_type_counts().items())
-    print(f"Netlist            : {config.netlist.name}")
-    print(f"Primary inputs     : {len(circuit.pis)}")
-    print(f"Primary outputs    : {len(circuit.pos)}")
-    print(f"Gates              : {len(circuit.gates)}")
-    print(f"Gate types         : {types}")
-    print(f"Nets               : {len(circuit.nets)}")
-    print(f"Lines              : {len(circuit.lines)}")
-    print(f"Levels (max depth) : {circuit.depth}")
-    print(f"Vectors read       : {len(vectors)}")
-    print()
-    print_fault_list(config, circuit)
-    print()
+    """Run the chosen mode, then write the report (§8) and echo it to stdout."""
     if config.mode == "faultsim":
         result = run_fault_simulation(config, circuit, vectors)
-        print_fault_simulation(result)
     else:
         result = run_atpg(config, circuit, vectors, RANDOM_PATTERNS)
-        print_atpg(result)
-    print()
-    print("\n".join(compute_coverage(result).report_lines()))
-
-
-def print_fault_simulation(result: Result) -> None:
-    """TEMPORARY faultsim summary until the reporter (§8) exists."""
-    config = result.config
-    total = len(result.evaluated.faults)
-    detected = result.count(FaultStatus.DETECTED)
-    fill = f"{config.fill} (seed {config.seed})" if config.fill == "random" else "zero"
-    print("3. FAULT SIMULATION")
-    print(f"   Vectors simulated            : {len(result.vectors)}")
-    print(f"   X-fill                       : {fill}")
-    print(f"   Fault dropping               : {'on' if config.drop else 'off'}")
-    print(f"   Faults detected              : {detected}")
-    print(f"   Not detected                 : {total - detected}")
-    print(f"   Fault coverage (FC)          : {percent(detected, total)}")
-    print(f"   CPU time (s)                 : {result.cpu_time:.2f}")
-
-
-def print_atpg(result: Result) -> None:
-    """TEMPORARY ATPG summary (report section 3) until the reporter exists."""
-    config = result.config
-    print("3. TEST PATTERN GENERATION")
-    print(f"   Algorithm            : {result.algorithm}")
-    print(f"   Seed                 : {config.seed}")
-    print(f"   Backtrack limit      : {config.backtrack_limit}")
-    print(f"   Time limit (s)       : {config.time_limit:g}")
-    print(f"   Patterns (before compaction) : {result.patterns_before_compaction}")
-    print(f"   Patterns (after compaction)  : {len(result.vectors)}")
-    print(f"   Faults detected      : {result.count(FaultStatus.DETECTED)}")
-    print(f"   Undetectable         : {result.count(FaultStatus.UNDETECTABLE)}")
-    print(f"   Aborted              : {result.count(FaultStatus.ABORTED)}")
-    print(f"   CPU time (s)         : {result.cpu_time:.2f}")
-
-
-def print_fault_list(config: Config, circuit: Circuit) -> None:
-    """Report section 2 (§8): both lists are always counted."""
-    full = build_fault_list(circuit)
-    collapsed = collapse(circuit, full)
-    evaluated = "collapsed" if config.collapse == "equiv" else "uncollapsed"
-    print("2. FAULT LIST")
-    print(f"   Uncollapsed faults           : {len(full.faults)}")
-    print(f"   Uncollapsed SA0              : {full.count(0)}")
-    print(f"   Uncollapsed SA1              : {full.count(1)}")
-    print("   Collapsing method            : equivalence")
-    print(f"   Collapsed faults             : {len(collapsed.faults)}")
-    print(f"   Collapsed SA0                : {collapsed.count(0)}")
-    print(f"   Collapsed SA1                : {collapsed.count(1)}")
-    print(f"   Evaluated list               : {evaluated}")
+    text = render(result)
+    try:
+        config.out.write_text(text, encoding="utf-8")
+    except OSError as e:
+        raise UsageError(IO, 0, f"cannot write report {str(config.out)!r}: {e}") from e
+    print(text, end="")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
