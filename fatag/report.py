@@ -100,6 +100,52 @@ def faultsim_lines(result: Result) -> list[str]:
     ]
 
 
+# A fault without a detecting vector says why in the vector column.
+NO_VECTOR = {
+    FaultStatus.UNDETECTABLE: "undetectable",
+    FaultStatus.ABORTED: "aborted",
+    FaultStatus.UNTESTED: "not detected",
+}
+
+
+def fault_name(number: int) -> str:
+    """F001, F002, ... in evaluated-list order (more digits past 999)."""
+    return f"F{number:03d}"
+
+
+def vector_name(index: int) -> str:
+    """v001 for result.vectors[0], and so on."""
+    return f"v{index + 1:03d}"
+
+
+def detection_lines(result: Result) -> list[str]:
+    """Section 5: first detecting vector, or all of them with --no-drop."""
+    which = "first detecting vector" if result.config.drop else "all detecting vectors"
+    lines = [
+        f"5. DETECTION TABLE ({which})",
+        "   Fault id | Line             | Type | Detecting vector(s)",
+    ]
+    for number, fault in enumerate(result.evaluated.faults, start=1):
+        found = result.detected_by.get(fault.id)
+        if found:
+            cell = " ".join(vector_name(i) for i in found)
+        else:
+            status = result.status.get(fault.id, FaultStatus.UNTESTED)
+            cell = NO_VECTOR[status]
+        label = result.circuit.lines[fault.line].label(result.circuit)
+        lines.append(
+            f"   {fault_name(number):<8} | {label:<16} | SA{fault.stuck_at:<2} | {cell}"
+        )
+    return lines
+
+
+def appendix_lines(result: Result) -> list[str]:
+    """Appendix A: every final vector, 0/1 only, in declared PI order (§8.1)."""
+    lines = ["APPENDIX A: TEST VECTORS"]
+    lines += [f"   {vector_name(i)} {v.bits}" for i, v in enumerate(result.vectors)]
+    return lines
+
+
 def report_lines(result: Result, date: datetime) -> list[str]:
     section3 = faultsim_lines if result.config.mode == "faultsim" else atpg_lines
     sections = [
@@ -108,6 +154,8 @@ def report_lines(result: Result, date: datetime) -> list[str]:
         fault_list_lines(result),
         section3(result),
         compute_coverage(result).report_lines(),
+        detection_lines(result),
+        appendix_lines(result),
     ]
     lines: list[str] = []
     for section in sections:

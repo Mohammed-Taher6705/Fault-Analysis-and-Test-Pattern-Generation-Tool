@@ -33,11 +33,14 @@ def test_header(tmp_path, capsys):
 
 def test_section_headers_in_order(tmp_path, capsys):
     lines = make_report(tmp_path)
-    assert [line for line in lines if re.match(r"\d\. ", line)] == HEADERS
+    found = [line for line in lines if re.match(r"\d\. ", line)]
+    assert found == HEADERS + ["5. DETECTION TABLE (first detecting vector)"]
 
 
 def test_every_data_line_matches_grader_regex(tmp_path, capsys):
-    for line in make_report(tmp_path)[5:]:
+    lines = make_report(tmp_path)
+    end = next(i for i, line in enumerate(lines) if line.startswith("5. "))
+    for line in lines[5:end]:  # sections 1-4; the table is not Key : value
         if line and line not in HEADERS:
             assert KEY_VALUE.match(line), line
 
@@ -67,3 +70,52 @@ def test_collapse_none_still_counts_both_lists(tmp_path, capsys):
 def test_stdout_is_the_report(tmp_path, capsys):
     lines = make_report(tmp_path)
     assert capsys.readouterr().out.splitlines() == lines
+
+
+TABLE_HEADER = "   Fault id | Line             | Type | Detecting vector(s)"
+
+
+def table_rows(lines):
+    """Section 5 rows as [fault id, line, type, vectors]."""
+    start = lines.index(TABLE_HEADER) + 1
+    rows = []
+    for line in lines[start:]:
+        if not line:
+            break
+        rows.append([cell.strip() for cell in line.split("|")])
+    return rows
+
+
+def appendix(lines):
+    """Appendix A as {vector name: bits}."""
+    start = lines.index("APPENDIX A: TEST VECTORS") + 1
+    return dict(line.split() for line in lines[start:] if line)
+
+
+def test_detection_table_has_one_row_per_fault(tmp_path, capsys):
+    rows = table_rows(make_report(tmp_path))
+    assert [r[0] for r in rows] == [f"F{n:03d}" for n in range(1, 23)]
+    assert {r[2] for r in rows} == {"SA0", "SA1"}
+
+
+def test_appendix_matches_pattern_count_and_width(tmp_path, capsys):
+    lines = make_report(tmp_path)
+    vectors = appendix(lines)
+    assert len(vectors) == int(values(lines)["Patterns (after compaction)"])
+    assert all(re.fullmatch(r"[01]{5}", bits) for bits in vectors.values())
+
+
+def test_first_vector_only_and_in_appendix(tmp_path, capsys):
+    lines = make_report(tmp_path)
+    vectors = appendix(lines)
+    for row in table_rows(lines):
+        assert row[3] in vectors  # one name, and it exists
+
+
+def test_no_drop_lists_all_detecting_vectors(tmp_path, capsys):
+    lines = make_report(tmp_path, "--no-drop")
+    assert "5. DETECTION TABLE (all detecting vectors)" in lines
+    rows = table_rows(lines)
+    vectors = appendix(lines)
+    assert any(len(r[3].split()) > 1 for r in rows)
+    assert all(name in vectors for r in rows for name in r[3].split())
