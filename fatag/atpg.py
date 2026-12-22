@@ -6,7 +6,7 @@ For each fault of the evaluated list that is still untested:
      against every fault still open, so the faults it also catches are
      dropped and never searched;
   3. UNDETECTABLE (search exhausted) or ABORTED (limit hit): record it.
-Optionally a random-pattern phase runs first. At the end, reverse-order
+Optionally a random-pattern phase runs first, then a random tail with no gain rule. At the end, reverse-order
 compaction removes vectors that add nothing.
 --time-limit is one CPU budget (time.process_time, user + system, §9.3)
 for the whole run; once it is spent, every fault not yet decided is ABORTED.
@@ -29,7 +29,7 @@ from fatag.vectors import fill_vectors
 # A new vector may still detect these.
 OPEN = (FaultStatus.UNTESTED, FaultStatus.ABORTED)
 RANDOM_PATTERNS = 4096  # cap on the random phase; it stops earlier at < 1% gain
-
+TAIL_PATTERNS = 16384  # random tail: no gain rule, catches random-easy leftovers
 
 def fill_cube(cube: Vector, fill: str, rng: random.Random) -> Vector:
     """X-fill one test cube (--fill, §5.3): X -> 0, or X -> a random bit.
@@ -114,6 +114,23 @@ def run_atpg(
         for fault_id in phase.detected:
             status[fault_id] = FaultStatus.DETECTED
         vectors.extend(phase.vectors)
+        # Random tail: the 1% rule stops while many faults left are still easy
+        # for random vectors but very hard for the D-algorithm (XOR-heavy
+        # c499/c1908 abort after 1000 backtracks each). Random vectors with no
+        # gain rule catch them in well under a second; only useful ones are kept.
+        open_faults = [f for f in evaluated.faults if status[f.id] in OPEN]
+        tail = random_phase(
+            circuit,
+            FaultList(open_faults, evaluated.collapsed),
+            rng,
+            max_vectors=TAIL_PATTERNS,
+            min_gain=0.0,
+            deadline=deadline,
+            cones=cones,
+        )
+        for fault_id in tail.detected:
+            status[fault_id] = FaultStatus.DETECTED
+        vectors.extend(tail.vectors)
     for fault in evaluated.faults:
         if status[fault.id] is not FaultStatus.UNTESTED:
             continue  # dropped: an earlier vector already detects it

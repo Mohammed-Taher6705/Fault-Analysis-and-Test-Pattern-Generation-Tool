@@ -15,8 +15,10 @@ from pathlib import Path
 
 import pytest
 
+from fatag.atpg import RANDOM_PATTERNS, run_atpg
 from fatag.cli import main
-from fatag.model import Vector
+from fatag.coverage import compute_coverage
+from fatag.model import Config, Vector
 from fatag.parser import read_bench
 from fatag.sim2 import simulate
 from fatag.sim3 import simulate3
@@ -80,3 +82,13 @@ def test_cli_exits_zero(name, tmp_path, capsys):
     code = main(argv)
     assert code == 0
     assert capsys.readouterr().err == ""
+
+@pytest.mark.parametrize(
+    "name, target", [("c432", 99), ("c499", 99), ("c880", 99), ("c1908", 98)]
+)
+def test_step3_gate(name, target):
+    path = Path(f"benchmarks/{name}.bench")
+    result = run_atpg(Config(netlist=path), read_bench(path), [], RANDOM_PATTERNS)
+    cov = compute_coverage(result)
+    assert float(cov.test_coverage.rstrip("%")) >= target
+    assert float(cov.atpg_effectiveness.rstrip("%")) >= target
