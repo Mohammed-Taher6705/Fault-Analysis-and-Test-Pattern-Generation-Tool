@@ -15,3 +15,4 @@ out/
 results/
 *.report.txt
 *.report.json
+*.tmp

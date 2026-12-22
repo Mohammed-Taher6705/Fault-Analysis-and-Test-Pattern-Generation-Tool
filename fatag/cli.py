@@ -10,7 +10,9 @@ Exit codes: 0 success, 1 usage or I/O error, 2 netlist syntax error,
 from __future__ import annotations
 
 import argparse
+import contextlib
 import math
+import os
 import sys
 from collections.abc import Sequence
 from datetime import datetime
@@ -119,6 +121,29 @@ def load_vectors(config: Config, circuit: Circuit) -> list[Vector]:
         raise UsageError(VECTORS, e.line_no, e.message) from e
 
 
+def write_reports(files: list[tuple[Path, str]]) -> None:
+    """Write every report or none (§5.3: no partial report on an error exit).
+
+    Each file goes to a temporary name next to its target first. Only when
+    all of them are complete are they renamed into place with os.replace,
+    which is atomic on one file system. On any error the temporaries are
+    removed and no target file is created or changed.
+    """
+    temps: list[Path] = []
+    try:
+        for path, text in files:
+            tmp = path.with_name(path.name + ".tmp")
+            temps.append(tmp)
+            tmp.write_text(text, encoding="utf-8")
+        for (path, _), tmp in zip(files, temps, strict=True):
+            os.replace(tmp, path)
+    except OSError as e:
+        for tmp in temps:
+            with contextlib.suppress(OSError):
+                tmp.unlink(missing_ok=True)
+        raise UsageError(IO, 0, f"cannot write report: {e}") from e
+
+
 def run(config: Config, circuit: Circuit, vectors: list[Vector]) -> None:
     """Run the chosen mode, then write the report (§8) and echo it to stdout."""
     if config.mode == "faultsim":
@@ -131,11 +156,7 @@ def run(config: Config, circuit: Circuit, vectors: list[Vector]) -> None:
     if problems:
         message = "report self-check failed: " + "; ".join(problems)
         raise UsageError(SELFCHECK, 0, message)
-    try:
-        config.out.write_text(text, encoding="utf-8")
-        config.json.write_text(render_json(result, now), encoding="utf-8")
-    except OSError as e:
-        raise UsageError(IO, 0, f"cannot write report {str(config.out)!r}: {e}") from e
+    write_reports([(config.out, text), (config.json, render_json(result, now))])
     print(text, end="")
 
 
