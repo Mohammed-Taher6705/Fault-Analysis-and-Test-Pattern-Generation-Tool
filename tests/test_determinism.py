@@ -9,6 +9,7 @@ because the CPU --time-limit ran out depends on machine speed. These circuits
 finish well inside the budget, so nothing is cut off by time.
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -41,7 +42,11 @@ def run(name: str, seed: int, hash_seed: int) -> str:
     netlist = ROOT / "benchmarks" / f"{name}.bench"
     done = subprocess.run(
         [sys.executable, "-c", SNIPPET, str(netlist), str(seed)],
-        cwd=ROOT, env=env, check=True, capture_output=True, text=True,
+        cwd=ROOT,
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
     )
     return done.stdout
 
@@ -53,3 +58,43 @@ def test_same_seed_gives_identical_result(name):
 
 def test_other_seed_gives_other_vectors():
     assert run("c432", seed=1, hash_seed=1) != run("c432", seed=2, hash_seed=1)
+
+
+def strip_volatile(text: str) -> list[str]:
+    """Report lines without Date and CPU time, the only lines allowed to vary."""
+    return [
+        line
+        for line in text.splitlines()
+        if not line.lstrip().startswith(("Date", "CPU time"))
+    ]
+
+
+@pytest.mark.parametrize("name", ["c17", "c432"])
+def test_same_seed_gives_identical_reports(name, tmp_path):
+    runs = []
+    for run_name, hash_seed in (("a", 1), ("b", 2)):
+        out, js = tmp_path / f"{run_name}.txt", tmp_path / f"{run_name}.json"
+        netlist = ROOT / "benchmarks" / f"{name}.bench"
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "fatag.cli",
+                str(netlist),
+                "--seed",
+                "1",
+                "--out",
+                str(out),
+                "--json",
+                str(js),
+            ],
+            cwd=ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+            env={**os.environ, "PYTHONHASHSEED": str(hash_seed)},
+        )
+        data = json.loads(js.read_text(encoding="utf-8"))
+        del data["date"], data["atpg"]["cpu_time_s"]
+        runs.append((strip_volatile(out.read_text(encoding="utf-8")), data))
+    assert runs[0] == runs[1]
