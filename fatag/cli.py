@@ -10,6 +10,7 @@ Exit codes: 0 success, 1 usage or I/O error, 2 netlist syntax error,
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -72,8 +73,10 @@ def make_config(args: argparse.Namespace) -> Config:
         raise UsageError(USAGE, 0, "--mode faultsim requires --vectors")
     if args.backtrack_limit < 0:
         raise UsageError(USAGE, 0, "--backtrack-limit must be 0 or more")
-    if args.time_limit <= 0:
-        raise UsageError(USAGE, 0, "--time-limit must be greater than 0")
+    if not math.isfinite(args.time_limit) or args.time_limit <= 0:
+        raise UsageError(
+            USAGE, 0, "--time-limit must be a finite number greater than 0"
+        )
     netlist: Path = args.netlist
     return Config(
         netlist=netlist,
