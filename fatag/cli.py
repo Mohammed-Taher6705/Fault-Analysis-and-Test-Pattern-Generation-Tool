@@ -13,6 +13,7 @@ import argparse
 import math
 import sys
 from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import NoReturn
 
@@ -21,6 +22,7 @@ from fatag.faultsim import run_fault_simulation
 from fatag.model import Circuit, Config, NetlistError, Vector
 from fatag.parser import parse_bench
 from fatag.report import render
+from fatag.report_json import render_json
 from fatag.selfcheck import check_report
 from fatag.vectors import VectorFileError, parse_vectors
 
@@ -123,13 +125,15 @@ def run(config: Config, circuit: Circuit, vectors: list[Vector]) -> None:
         result = run_fault_simulation(config, circuit, vectors)
     else:
         result = run_atpg(config, circuit, vectors, RANDOM_PATTERNS)
-    text = render(result)
+    now = datetime.now()
+    text = render(result, now)
     problems = check_report(result, text)
     if problems:
         message = "report self-check failed: " + "; ".join(problems)
         raise UsageError(SELFCHECK, 0, message)
     try:
         config.out.write_text(text, encoding="utf-8")
+        config.json.write_text(render_json(result, now), encoding="utf-8")
     except OSError as e:
         raise UsageError(IO, 0, f"cannot write report {str(config.out)!r}: {e}") from e
     print(text, end="")

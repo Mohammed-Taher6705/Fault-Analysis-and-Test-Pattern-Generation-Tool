@@ -12,7 +12,7 @@ from datetime import datetime
 
 from fatag.coverage import TYPE_ORDER, compute_coverage, percent
 from fatag.faults import collapse
-from fatag.model import FaultStatus, GateType, Result
+from fatag.model import FaultList, FaultStatus, GateType, Result
 
 RULE = "=" * 53
 # §8.2 order: AND OR NOT NAND NOR XOR XNOR BUFF (not the enum's order).
@@ -45,13 +45,18 @@ def statistics_lines(result: Result) -> list[str]:
     ]
 
 
+def collapsed_list(result: Result) -> FaultList:
+    """The collapsed list, even when the uncollapsed one is evaluated."""
+    if result.evaluated.collapsed:
+        return result.evaluated
+    return collapse(result.circuit, result.uncollapsed)
+
+
 def fault_list_lines(result: Result) -> list[str]:
     """Both lists are always counted, whichever one is evaluated."""
     full = result.uncollapsed
-    if result.evaluated.collapsed:
-        collapsed, evaluated = result.evaluated, "collapsed"
-    else:
-        collapsed, evaluated = collapse(result.circuit, full), "uncollapsed"
+    collapsed = collapsed_list(result)
+    evaluated = "collapsed" if result.evaluated.collapsed else "uncollapsed"
     return [
         "2. FAULT LIST",
         f"   Uncollapsed faults           : {len(full.faults)}",
