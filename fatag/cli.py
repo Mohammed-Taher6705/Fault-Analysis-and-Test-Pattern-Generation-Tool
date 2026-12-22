@@ -21,6 +21,7 @@ from fatag.faultsim import run_fault_simulation
 from fatag.model import Circuit, Config, NetlistError, Vector
 from fatag.parser import parse_bench
 from fatag.report import render
+from fatag.selfcheck import check_report
 from fatag.vectors import VectorFileError, parse_vectors
 
 # Codes for exit-1 errors. §6 only defines E01-E10 (netlist errors), so these
@@ -28,6 +29,7 @@ from fatag.vectors import VectorFileError, parse_vectors
 USAGE = "USAGE"  # bad command line
 IO = "IO"  # a file cannot be read
 VECTORS = "VECTORS"  # bad vector file content
+SELFCHECK = "SELFCHECK"  # §8.3 consistency check failed: a bug, not bad input
 
 
 class UsageError(Exception):
@@ -122,6 +124,10 @@ def run(config: Config, circuit: Circuit, vectors: list[Vector]) -> None:
     else:
         result = run_atpg(config, circuit, vectors, RANDOM_PATTERNS)
     text = render(result)
+    problems = check_report(result, text)
+    if problems:
+        message = "report self-check failed: " + "; ".join(problems)
+        raise UsageError(SELFCHECK, 0, message)
     try:
         config.out.write_text(text, encoding="utf-8")
     except OSError as e:
