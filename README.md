@@ -4,7 +4,8 @@ Fault Analysis and Test Pattern Generation: a Python tool for single
 stuck-at fault simulation and D-algorithm ATPG on ISCAS'85 combinational
 benchmark circuits. It reads a `.bench` netlist, builds the fault list,
 generates (or simulates) test vectors and writes a text report plus a JSON
-companion.
+companion. A small window does the same with a few clicks and saves the
+report as a PDF.
 
 ## Install
 
@@ -26,6 +27,29 @@ fata-g benchmarks/c17.bench
 This runs ATPG with the default options and writes `benchmarks/c17.report.txt`
 and `benchmarks/c17.report.json`. The text report is also printed.
 
+## Window
+
+```bash
+python -m fatag.gui
+```
+
+1. **Choose netlist** and pick a `.bench` file.
+2. Optional: **Choose vectors** to use your own vector file. Keep *Test only my
+   vectors* ticked to simulate just those, or untick it to use them as seeds
+   and let ATPG add what is missing.
+3. Click **Run**. **Stop** ends a run at any moment without saving a report.
+
+The *Results* tab shows the counts and a graph of fault coverage after each
+vector. In the *Faults* tab, click a fault to see its first detecting vector
+and how the wrong value reaches an output. Circuits of up to 40 gates are drawn
+in full; for larger ones only the path of the fault is drawn.
+
+The report is saved next to the netlist as `<netlist>.report.pdf`, with the
+coverage graph on the last page. *Summary-only PDF* leaves out the detection
+table and the vectors. The window uses the default options, except for a time
+limit of 300 CPU seconds. It needs Tk, which the Windows installer of Python
+includes, and no other package.
+
 ## Usage examples
 
 ```bash
@@ -34,6 +58,9 @@ fata-g benchmarks/c1908.bench --time-limit 300 --seed 7
 
 # Fault-simulate your own vectors instead of generating them
 fata-g benchmarks/c17.bench --mode faultsim --vectors vectors/c17_example.vec
+
+# Four vectors are enough to detect every c17 fault
+fata-g benchmarks/c17.bench --mode faultsim --vectors vectors/c17_full.vec
 
 # Uncollapsed fault list, every detecting vector in the table, X -> 0
 fata-g benchmarks/c17.bench --collapse none --no-drop --fill zero
@@ -47,12 +74,12 @@ fata-g benchmarks/c432.bench --out results/c432.txt --json results/c432.json
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `--mode atpg\|faultsim` | `atpg` | Generate tests, or only fault-simulate `--vectors` |
-| `--vectors FILE` | none | Vector file (one vector per line, `0 1 x`, `#` comments). In ATPG mode they are simulated first as seeds |
+| `--vectors FILE` | none | Vector file (one vector per line, one character `0 1 x` per input in INPUT order, `#` comments). In ATPG mode they are simulated first as seeds |
 | `--out FILE` | `<netlist>.report.txt` | Text report |
 | `--json FILE` | `<netlist>.report.json` | JSON companion |
 | `--collapse equiv\|none` | `equiv` | Evaluate the equivalence-collapsed or the full fault list |
 | `--fill random\|zero` | `random` | How X bits of a test cube are filled |
-| `--seed N` | `1` | Seed for every random choice; same seed, same report (except Date) |
+| `--seed N` | `1` | Seed for every random choice; same seed, same report (except Date and CPU time) |
 | `--backtrack-limit N` | `1000` | Backtracks per fault before it is ABORTED |
 | `--time-limit S` | `60` | CPU seconds for the whole run; faults left are ABORTED |
 | `--no-drop` | off | Keep simulating detected faults; the table lists all detecting vectors |
@@ -67,7 +94,8 @@ fata-g benchmarks/c432.bench --out results/c432.txt --json results/c432.json
 | 3 | Netlist semantic error (E04 to E09) |
 
 On any non-zero exit exactly one line `ERROR <code> line <n>: <message>` goes to
-stderr and no report file is written or changed.
+stderr and no report file is written or changed. `--out` and `--json` may not
+name the netlist, the vector file or each other (exit code 1).
 
 ## Output
 
@@ -111,7 +139,8 @@ temporary names and renamed into place only when both are complete.
    - *activate*: set D (SA0) or D' (SA1) at the fault site;
    - *imply*: forward and backward implication with conflict detection;
    - *D-drive*: push D through a gate of the D-frontier by setting its other
-     inputs to non-controlling values (all combinations for XOR/XNOR);
+     inputs to non-controlling values (for XOR/XNOR, 0 and then 1 on one input
+     at a time, so wide gates do not need a list of every combination);
    - *justify*: satisfy every gate of the J-frontier back to the PIs;
    - *backtrack*: a decision stack undoes the last choice on a conflict.
    A fault is DETECTED when D/D' reaches a PO with an empty J-frontier,
@@ -124,6 +153,9 @@ temporary names and renamed into place only when both are complete.
 9. **Coverage and reports** (`coverage.py`, `report.py`, `report_json.py`,
    `selfcheck.py`): FC = D/T, TC = D/(T-U), AE = (D+U)/T, rounded half-up to
    two decimals, N/A when the denominator is 0.
+10. **Window** (`gui.py`, `view.py`, `pdf.py`): runs the same code in a second
+    process. `view.py` works out the graph, the path of a fault and the
+    drawing; `pdf.py` writes the PDF with the standard library only.
 
 ## Benchmarks and scripts
 
@@ -131,6 +163,8 @@ temporary names and renamed into place only when both are complete.
 python scripts/run_benchmarks.py            # all ISCAS'85 circuits -> results/benchmarks.csv, .md
 python scripts/compare_random.py            # coverage-vs-patterns graphs, random-only vs ATPG
 python scripts/check_atpg.py benchmarks/c432.bench   # independent re-check of every verdict
+python scripts/checkpoint2.py               # c432 and c499 against the reference counts
+python scripts/demo.py                      # short demo: c17, a broken netlist, a large circuit
 ```
 
 ## Tests
@@ -143,13 +177,14 @@ pytest
 The suite covers the c17 golden values, one mutated netlist per error code,
 parser and vector-file fuzzing, every ISCAS'85 circuit, the ATPG coverage
 targets, brute-force checks of redundancy proofs on small circuits, report
-format and consistency, and same-seed determinism.
+format and consistency, same-seed determinism, and the PDF, graph and fault
+paths behind the window (the window itself is checked by hand).
 
 ## Layout
 
 | Path | Contents |
 | --- | --- |
-| `fatag/` | The package: parser, model, simulators, faults, fault sim, random phase, D-algorithm, ATPG, coverage, reports, CLI |
+| `fatag/` | The package: parser, model, simulators, faults, fault sim, random phase, D-algorithm, ATPG, coverage, reports, CLI, window |
 | `tests/` | pytest tests |
 | `benchmarks/` | ISCAS'85 `.bench` netlists and SHA-256 checksums |
 | `examples/`, `vectors/` | Small example netlists and vector files |
