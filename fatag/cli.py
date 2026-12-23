@@ -83,12 +83,24 @@ def make_config(args: argparse.Namespace) -> Config:
             USAGE, 0, "--time-limit must be a finite number greater than 0"
         )
     netlist: Path = args.netlist
+    out: Path = args.out or netlist.with_suffix(".report.txt")
+    json: Path = args.json or netlist.with_suffix(".report.json")
+    # A report must never overwrite an input file or the other report.
+    used = {netlist.resolve()}
+    if args.vectors is not None:
+        used.add(args.vectors.resolve())
+    for option, path in (("--out", out), ("--json", json)):
+        if path.resolve() in used:
+            raise UsageError(
+                USAGE, 0, f"{option} {str(path)!r} is already used by another file"
+            )
+        used.add(path.resolve())
     return Config(
         netlist=netlist,
         mode=args.mode,
         vectors=args.vectors,
-        out=args.out or netlist.with_suffix(".report.txt"),
-        json=args.json or netlist.with_suffix(".report.json"),
+        out=out,
+        json=json,
         collapse=args.collapse,
         fill=args.fill,
         seed=args.seed,
@@ -157,7 +169,10 @@ def run(config: Config, circuit: Circuit, vectors: list[Vector]) -> None:
         message = "report self-check failed: " + "; ".join(problems)
         raise UsageError(SELFCHECK, 0, message)
     write_reports([(config.out, text), (config.json, render_json(result, now))])
-    print(text, end="")
+    # The files are UTF-8, but a Windows console or pipe may not be able to show
+    # every character of the file name: print '?' there instead of crashing.
+    encoding = sys.stdout.encoding or "utf-8"
+    print(text.encode(encoding, "replace").decode(encoding), end="")
 
 
 def main(argv: Sequence[str] | None = None) -> int:

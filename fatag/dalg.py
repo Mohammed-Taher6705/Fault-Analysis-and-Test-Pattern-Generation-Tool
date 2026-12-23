@@ -14,7 +14,6 @@ what it was before the decision. Nothing is ever copied.
 
 from __future__ import annotations
 
-import itertools
 import math
 import time
 from dataclasses import dataclass, field
@@ -187,8 +186,8 @@ class DAlgState:
 
         AND/NAND/OR/NOR: every X side input gets the non-controlling value,
         so the gate's output is decided by the fault effect alone.
-        XOR/XNOR: any 0/1 side values let D through; try every combination
-        (mixed values matter on gates with 3 or more inputs).
+        XOR/XNOR: any 0/1 side values let D through, so set the first X side
+        input to 0, then to 1; the next D-drive step does the next input.
         """
         gtype = self.circuit.gates[gate].type
         side = [
@@ -200,9 +199,9 @@ class DAlgState:
             c, _ = CONTROLLING[gtype]
             return [[(ln, Logic(1 - c)) for ln in side]]
         if gtype in (GateType.XOR, GateType.XNOR):
-            # every 0/1 combination of the X side inputs (2^k choices)
-            combos = itertools.product((Logic.ZERO, Logic.ONE), repeat=len(side))
-            return [list(zip(side, combo, strict=True)) for combo in combos]
+            # One X side input at a time: listing every combination would need
+            # 2^k choices. The gate stays in the D-frontier until none is X.
+            return [[(side[0], Logic.ZERO)], [(side[0], Logic.ONE)]]
         return [[]]  # NOT/BUFF: nothing to choose, implication drives it
 
     def apply(self, choice: Choice) -> bool:
