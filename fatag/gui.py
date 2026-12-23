@@ -179,7 +179,9 @@ class App:
 
         self.netlist_text = tk.StringVar(value="No netlist chosen")
         self.vector_text = tk.StringVar(value="Optional: your own test vectors")
-        self.status = tk.StringVar(value="Choose a .bench netlist, then click Run.")
+        self.status = tk.StringVar(
+            value="Choose a .bench or .v netlist, then click Run."
+        )
         self.only = tk.BooleanVar(value=True)
         self.summary = tk.BooleanVar(value=False)
 
@@ -309,7 +311,7 @@ class App:
     def choose_netlist(self) -> None:
         name = filedialog.askopenfilename(
             title="Choose a netlist",
-            filetypes=[("Netlist", "*.bench"), ("All files", "*.*")],
+            filetypes=[("Netlist", "*.bench *.v"), ("All files", "*.*")],
         )
         if name:
             self.netlist = Path(name)

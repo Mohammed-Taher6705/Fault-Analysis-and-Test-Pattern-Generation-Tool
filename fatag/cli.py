@@ -27,6 +27,7 @@ from fatag.report import render
 from fatag.report_json import render_json
 from fatag.selfcheck import check_report
 from fatag.vectors import VectorFileError, parse_vectors
+from fatag.verilog import parse_verilog
 
 # Codes for exit-1 errors. §6 only defines E01-E10 (netlist errors), so these
 # are our own names; line 0 means "no particular line".
@@ -58,7 +59,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p = _ArgumentParser(
         prog="fata-g", description="Stuck-at fault simulation and D-algorithm ATPG."
     )
-    p.add_argument("netlist", type=Path, help="ISCAS .bench netlist")
+    p.add_argument("netlist", type=Path, help=".bench or gate-level .v netlist")
     p.add_argument("--mode", choices=["atpg", "faultsim"], default="atpg")
     p.add_argument("--vectors", type=Path, help="vector file (§5.2)")
     p.add_argument("--out", type=Path, help="default: <netlist>.report.txt")
@@ -118,8 +119,12 @@ def _read_text(path: Path, what: str) -> str:
 
 
 def load_netlist(config: Config) -> Circuit:
-    """Read and parse the netlist. NetlistError (exit 2/3) passes through."""
-    return parse_bench(_read_text(config.netlist, "netlist"), config.netlist.stem)
+    """Read and parse the netlist: Verilog if it ends in .v, otherwise .bench.
+
+    NetlistError (exit 2/3) passes through.
+    """
+    parse = parse_verilog if config.netlist.suffix.lower() == ".v" else parse_bench
+    return parse(_read_text(config.netlist, "netlist"), config.netlist.stem)
 
 
 def load_vectors(config: Config, circuit: Circuit) -> list[Vector]:

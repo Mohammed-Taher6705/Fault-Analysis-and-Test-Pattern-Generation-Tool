@@ -2,7 +2,8 @@
 
 Fault Analysis and Test Pattern Generation: a Python tool for single
 stuck-at fault simulation and D-algorithm ATPG on ISCAS'85 combinational
-benchmark circuits. It reads a `.bench` netlist, builds the fault list,
+benchmark circuits. It reads a `.bench` or gate-level
+Verilog (`.v`) netlist, builds the fault list,
 generates (or simulates) test vectors and writes a text report plus a JSON
 companion. A small window does the same with a few clicks and saves the
 report as a PDF.
@@ -33,7 +34,7 @@ and `benchmarks/c17.report.json`. The text report is also printed.
 python -m fatag.gui
 ```
 
-1. **Choose netlist** and pick a `.bench` file.
+1. **Choose netlist** and pick a `.bench` or `.v` file.
 2. Optional: **Choose vectors** to use your own vector file. Keep *Test only my
    vectors* ticked to simulate just those, or untick it to use them as seeds
    and let ATPG add what is missing.
@@ -67,6 +68,18 @@ fata-g benchmarks/c17.bench --collapse none --no-drop --fill zero
 
 # Choose where the reports go
 fata-g benchmarks/c432.bench --out results/c432.txt --json results/c432.json
+```
+
+### Verilog input
+
+A file ending in `.v` is read as gate-level Verilog: one module with
+`input`/`output`/`wire` declarations (buses too), the primitives `and or nand
+nor xor xnor not buf`, and `assign` with one gate per statement, such as
+`assign y = ~(a & b);`. Larger expressions, `always`, `reg`, submodules and
+constants are refused with the same error codes as for `.bench` files.
+
+```bash
+fata-g benchmarks/verilog/c17.v
 ```
 
 ### Options
@@ -115,7 +128,8 @@ temporary names and renamed into place only when both are complete.
 
 1. **Parser** (`parser.py`): tokenizes the `.bench` file (comments, case
    rules, `BUF` alias), reports errors E01 to E10 with line numbers, and finds
-   combinational loops (E07) with a topological sort.
+   combinational loops (E07) with a topological sort. `verilog.py` reads `.v`
+   files into the same circuit.
 2. **Circuit model** (`model.py`): nets, gates, primary inputs and outputs.
    Every net is a stem; a net with fanout > 1 also gets one branch line per
    connection (a PO tap counts as a branch). Gates are levelized (PIs are
@@ -175,7 +189,8 @@ pytest
 ```
 
 The suite covers the c17 golden values, one mutated netlist per error code,
-parser and vector-file fuzzing, every ISCAS'85 circuit, the ATPG coverage
+parser and vector-file fuzzing, every ISCAS'85 circuit (as `.bench` and
+`.v`), the ATPG coverage
 targets, brute-force checks of redundancy proofs on small circuits, report
 format and consistency, same-seed determinism, and the PDF, graph and fault
 paths behind the window (the window itself is checked by hand).
@@ -184,7 +199,7 @@ paths behind the window (the window itself is checked by hand).
 
 | Path | Contents |
 | --- | --- |
-| `fatag/` | The package: parser, model, simulators, faults, fault sim, random phase, D-algorithm, ATPG, coverage, reports, CLI, window |
+| `fatag/` | The package: parsers, model, simulators, faults, fault sim, random phase, D-algorithm, ATPG, coverage, reports, CLI, window |
 | `tests/` | pytest tests |
 | `benchmarks/` | ISCAS'85 `.bench` netlists and SHA-256 checksums |
 | `examples/`, `vectors/` | Small example netlists and vector files |

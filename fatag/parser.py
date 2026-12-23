@@ -387,7 +387,11 @@ def build_circuit(
 
 def parse_bench(text: str, name: str = "circuit") -> Circuit:
     """Parse the text of a .bench file. Raises NetlistError (E01-E10)."""
-    statements = parse_statements(text)
+    return build_from_statements(parse_statements(text), name)
+
+
+def build_from_statements(statements: list[Statement], name: str) -> Circuit:
+    """Check the statements and build the finished circuit from them."""
     check_semantics(statements)
     order = topological_order(statements)
     circuit = build_circuit(name, statements, order)
