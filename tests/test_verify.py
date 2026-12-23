@@ -229,12 +229,11 @@ def test_redundancy_proofs_on_hand_made_circuits(text):
     assert check_result(result) == []
 
 
-# Smallest circuit found where the D-algorithm calls a detectable fault
-# UNDETECTABLE: i3 SA0 is detected by 0001 (any vector with i3 = 1 and
-# i1 XNOR i2 = 1 works). Cause: DAlgState.drive_choices only tries "all side
-# inputs 0" and "all side inputs 1" for XOR/XNOR, which is enough for
-# 2-input gates but misses mixed values (01, 10) on a 3-input XOR. When
-# dalg.py is fixed this test starts passing: then delete the xfail marker.
+# Regression test: the smallest circuit where the D-algorithm once called a
+# detectable fault UNDETECTABLE. i3 SA0 is detected by 0001 (any vector with
+# i3 = 1 and i1 XNOR i2 = 1). drive_choices used to try only "all side inputs
+# 0" and "all side inputs 1" for XOR/XNOR, which misses 01/10 on a 3-input
+# XOR. It now tries every combination (itertools.product).
 XOR3_BUG = """\
 INPUT(i0)
 INPUT(i1)
