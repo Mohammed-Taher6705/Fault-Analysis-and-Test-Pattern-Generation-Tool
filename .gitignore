@@ -17,3 +17,4 @@ results/
 *.report.json
 *.tmp
 demo_out/
+*.report.pdf
