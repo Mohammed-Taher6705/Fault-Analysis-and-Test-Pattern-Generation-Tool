@@ -1,0 +1,291 @@
+{
+  "netlist": "c17.bench",
+  "date": "2026-12-23 22:16",
+  "circuit": {
+    "primary_inputs": 5,
+    "primary_outputs": 2,
+    "gates": 6,
+    "gate_types": {
+      "AND": 0,
+      "OR": 0,
+      "NOT": 0,
+      "NAND": 6,
+      "NOR": 0,
+      "XOR": 0,
+      "XNOR": 0,
+      "BUFF": 0
+    },
+    "nets": 11,
+    "lines": 17,
+    "levels": 3
+  },
+  "faults": {
+    "uncollapsed": {
+      "total": 34,
+      "sa0": 17,
+      "sa1": 17
+    },
+    "collapsing_method": "equivalence",
+    "collapsed": {
+      "total": 22,
+      "sa0": 11,
+      "sa1": 11
+    },
+    "evaluated_list": "collapsed"
+  },
+  "atpg": {
+    "mode": "atpg",
+    "algorithm": "D-algorithm",
+    "seed": 1,
+    "backtrack_limit": 1000,
+    "time_limit_s": 60.0,
+    "fill": "random",
+    "fault_dropping": true,
+    "patterns_before_compaction": 8,
+    "patterns_after_compaction": 5,
+    "detected": 22,
+    "undetectable": 0,
+    "aborted": 0,
+    "not_detected": 0,
+    "cpu_time_s": 0.0
+  },
+  "coverage": {
+    "fault_coverage": 100.0,
+    "test_coverage": 100.0,
+    "atpg_effectiveness": 100.0,
+    "sa0_fault_coverage": 100.0,
+    "sa1_fault_coverage": 100.0,
+    "by_driver_type": {
+      "INPUT": 100.0,
+      "NAND": 100.0
+    },
+    "by_level": {
+      "L0": 100.0,
+      "L1": 100.0,
+      "L2": 100.0,
+      "L3": 100.0
+    }
+  },
+  "detection_table": [
+    {
+      "fault_id": "F001",
+      "line": "N1",
+      "type": "SA0",
+      "status": "detected",
+      "vectors": [
+        "v002"
+      ]
+    },
+    {
+      "fault_id": "F002",
+      "line": "N1",
+      "type": "SA1",
+      "status": "detected",
+      "vectors": [
+        "v004"
+      ]
+    },
+    {
+      "fault_id": "F003",
+      "line": "N2",
+      "type": "SA0",
+      "status": "detected",
+      "vectors": [
+        "v001"
+      ]
+    },
+    {
+      "fault_id": "F004",
+      "line": "N2",
+      "type": "SA1",
+      "status": "detected",
+      "vectors": [
+        "v002"
+      ]
+    },
+    {
+      "fault_id": "F005",
+      "line": "N3",
+      "type": "SA0",
+      "status": "detected",
+      "vectors": [
+        "v002"
+      ]
+    },
+    {
+      "fault_id": "F006",
+      "line": "N3",
+      "type": "SA1",
+      "status": "detected",
+      "vectors": [
+        "v003"
+      ]
+    },
+    {
+      "fault_id": "F007",
+      "line": "N3->N10",
+      "type": "SA1",
+      "status": "detected",
+      "vectors": [
+        "v005"
+      ]
+    },
+    {
+      "fault_id": "F008",
+      "line": "N3->N11",
+      "type": "SA0",
+      "status": "detected",
+      "vectors": [
+        "v004"
+      ]
+    },
+    {
+      "fault_id": "F009",
+      "line": "N3->N11",
+      "type": "SA1",
+      "status": "detected",
+      "vectors": [
+        "v003"
+      ]
+    },
+    {
+      "fault_id": "F010",
+      "line": "N6",
+      "type": "SA1",
+      "status": "detected",
+      "vectors": [
+        "v001"
+      ]
+    },
+    {
+      "fault_id": "F011",
+      "line": "N7",
+      "type": "SA1",
+      "status": "detected",
+      "vectors": [
+        "v002"
+      ]
+    },
+    {
+      "fault_id": "F012",
+      "line": "N10",
+      "type": "SA0",
+      "status": "detected",
+      "vectors": [
+        "v004"
+      ]
+    },
+    {
+      "fault_id": "F013",
+      "line": "N11",
+      "type": "SA0",
+      "status": "detected",
+      "vectors": [
+        "v001"
+      ]
+    },
+    {
+      "fault_id": "F014",
+      "line": "N11->N16",
+      "type": "SA1",
+      "status": "detected",
+      "vectors": [
+        "v004"
+      ]
+    },
+    {
+      "fault_id": "F015",
+      "line": "N11->N19",
+      "type": "SA0",
+      "status": "detected",
+      "vectors": [
+        "v005"
+      ]
+    },
+    {
+      "fault_id": "F016",
+      "line": "N11->N19",
+      "type": "SA1",
+      "status": "detected",
+      "vectors": [
+        "v004"
+      ]
+    },
+    {
+      "fault_id": "F017",
+      "line": "N16",
+      "type": "SA0",
+      "status": "detected",
+      "vectors": [
+        "v002"
+      ]
+    },
+    {
+      "fault_id": "F018",
+      "line": "N16->N22",
+      "type": "SA1",
+      "status": "detected",
+      "vectors": [
+        "v003"
+      ]
+    },
+    {
+      "fault_id": "F019",
+      "line": "N16->N23",
+      "type": "SA0",
+      "status": "detected",
+      "vectors": [
+        "v002"
+      ]
+    },
+    {
+      "fault_id": "F020",
+      "line": "N16->N23",
+      "type": "SA1",
+      "status": "detected",
+      "vectors": [
+        "v001"
+      ]
+    },
+    {
+      "fault_id": "F021",
+      "line": "N22",
+      "type": "SA0",
+      "status": "detected",
+      "vectors": [
+        "v001"
+      ]
+    },
+    {
+      "fault_id": "F022",
+      "line": "N23",
+      "type": "SA0",
+      "status": "detected",
+      "vectors": [
+        "v001"
+      ]
+    }
+  ],
+  "vectors": [
+    {
+      "id": "v001",
+      "bits": "11100"
+    },
+    {
+      "id": "v002",
+      "bits": "10100"
+    },
+    {
+      "id": "v003",
+      "bits": "11010"
+    },
+    {
+      "id": "v004",
+      "bits": "01111"
+    },
+    {
+      "id": "v005",
+      "bits": "10011"
+    }
+  ]
+}
