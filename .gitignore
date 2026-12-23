@@ -16,3 +16,4 @@ results/
 *.report.txt
 *.report.json
 *.tmp
+demo_out/

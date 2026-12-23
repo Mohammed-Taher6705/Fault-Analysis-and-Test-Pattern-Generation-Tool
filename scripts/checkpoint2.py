@@ -33,12 +33,18 @@ def main() -> int:
     args = p.parse_args()
 
     ok = True
-    print(f"{'':6} {'T':>5} {'T ref':>5} {'R ref':>5} {'D':>5} {'U':>3} {'A':>3}"
-          f"  {'FC':>7} {'TC':>7} {'AE':>7}  checks")
+    print(
+        f"{'':6} {'T':>5} {'T ref':>5} {'R ref':>5} {'D':>5} {'U':>3} {'A':>3}"
+        f"  {'FC':>7} {'TC':>7} {'AE':>7}  checks"
+    )
     for name, (ref_total, ref_redundant) in REFERENCE.items():
         path = Path("benchmarks") / f"{name}.bench"
-        config = Config(netlist=path, seed=args.seed, time_limit=args.time_limit,
-                        backtrack_limit=args.backtrack_limit)
+        config = Config(
+            netlist=path,
+            seed=args.seed,
+            time_limit=args.time_limit,
+            backtrack_limit=args.backtrack_limit,
+        )
         result = run_atpg(config, read_bench(path), [], RANDOM_PATTERNS)
         cov = compute_coverage(result)
         d = result.count(FaultStatus.DETECTED)
@@ -51,12 +57,16 @@ def main() -> int:
         }
         ok &= all(checks.values())
         failed = [k for k, passed in checks.items() if not passed]
-        print(f"{name:6} {cov.total:>5} {ref_total:>5} {ref_redundant:>5} {d:>5}"
-              f" {u:>3} {a:>3}  {cov.fault_coverage:>7} {cov.test_coverage:>7}"
-              f" {cov.atpg_effectiveness:>7}  {'OK' if ok and not failed else failed}")
+        print(
+            f"{name:6} {cov.total:>5} {ref_total:>5} {ref_redundant:>5} {d:>5}"
+            f" {u:>3} {a:>3}  {cov.fault_coverage:>7} {cov.test_coverage:>7}"
+            f" {cov.atpg_effectiveness:>7}  {'OK' if ok and not failed else failed}"
+        )
         if a:
-            print(f"{'':6} {a} aborted = redundancies not proven within "
-                  f"{args.backtrack_limit} backtracks")
+            print(
+                f"{'':6} {a} aborted = redundancies not proven within "
+                f"{args.backtrack_limit} backtracks"
+            )
     print("Checkpoint 2 passed." if ok else "Checkpoint 2 FAILED.")
     return 0 if ok else 1
 
