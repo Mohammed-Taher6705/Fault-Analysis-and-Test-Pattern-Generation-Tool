@@ -40,7 +40,7 @@ def _escape(line: str) -> bytes:
     return line.encode("cp1252", "replace")
 
 
-def _page_content(lines: list[str], footer: str) -> bytes:
+def _page_content(lines: list[str]) -> bytes:
     top = PAGE_HEIGHT - MARGIN - FONT_SIZE
     parts = [f"BT {LINE_HEIGHT} TL {MARGIN} {top} Td".encode()]
     for line in lines:
@@ -49,26 +49,75 @@ def _page_content(lines: list[str], footer: str) -> bytes:
             b"/%s %d Tf (%s) Tj T*" % (font.encode(), FONT_SIZE, _escape(line))
         )
     parts.append(b"ET")
-    parts.append(
-        b"BT /F1 8 Tf %d %d Td (%s) Tj ET" % (MARGIN, MARGIN - 10, _escape(footer))
-    )
     return b"\n".join(parts)
 
 
-def text_to_pdf(text: str) -> bytes:
-    """The whole report as the bytes of an A4 PDF file."""
-    pages = split_pages(text)
+def _footer(number: int, count: int) -> bytes:
+    place = f"BT 0 g /F1 8 Tf {MARGIN} {MARGIN - 10} Td"
+    return f"\n{place} (Page {number} of {count}) Tj ET".encode()
+
+
+def _graph_content(curve: list[int], total: int) -> bytes:
+    """A page with the coverage graph: curve[k] faults found by k vectors."""
+    left, bottom, width, height = MARGIN + 35, 480, 440, 250
+    last = max(len(curve) - 1, 1)
+
+    def x(k: float) -> float:
+        return left + width * k / last
+
+    def y(part: float) -> float:
+        return bottom + height * part
+
+    def text(tx: float, ty: float, words: str, font: str = "F1") -> str:
+        return f"BT /{font} {FONT_SIZE} Tf {tx:.1f} {ty:.1f} Td ({words}) Tj ET"
+
+    title_y = PAGE_HEIGHT - MARGIN - FONT_SIZE
+    parts = [text(MARGIN, title_y, "COVERAGE GRAPH", "F2")]
+    parts.append(text(MARGIN, title_y - 16, "Fault coverage after each test vector"))
+    for percent in (0, 25, 50, 75, 100):
+        at = y(percent / 100)
+        parts.append(f"0.9 G 0.5 w {left} {at:.1f} m {left + width} {at:.1f} l S")
+        parts.append(text(MARGIN, at - 3, f"{percent:>3}%"))
+    for k in sorted({0, last // 2, last}):
+        parts.append(text(x(k) - 3 * len(str(k)), bottom - 14, str(k)))
+    parts.append(text(left + width / 2 - 60, bottom - 30, "Vectors applied"))
+    # A step line: coverage jumps when a vector is applied.
+    steps = [f"{x(0):.1f} {y(curve[0] / total):.1f} m"]
+    for k in range(1, len(curve)):
+        steps.append(f"{x(k):.1f} {y(curve[k - 1] / total):.1f} l")
+        steps.append(f"{x(k):.1f} {y(curve[k] / total):.1f} l")
+    parts.append("0.145 0.49 0.878 RG 1.5 w 1 j " + " ".join(steps) + " S")
+    return "\n".join(parts).encode()
+
+
+SUMMARY_NOTE = "Summary only: the detection table and test vectors are left out."
+
+
+def summary_text(text: str) -> str:
+    """Sections 1 to 4 of the report, without the long tables."""
+    head = text[: text.index("\n5. DETECTION TABLE")]
+    return f"{head}\n{SUMMARY_NOTE}\n"
+
+
+def text_to_pdf(text: str, curve: list[int] | None = None, total: int = 0) -> bytes:
+    """The report as the bytes of an A4 PDF file.
+
+    With a coverage curve (fatag.view) of `total` faults, a last page shows it.
+    """
+    contents = [_page_content(lines) for lines in split_pages(text)]
+    if curve and total:
+        contents.append(_graph_content(curve, total))
     # Objects 1-4 are fixed; page i uses object 5 + 2i, its content 6 + 2i.
-    kids = " ".join(f"{5 + 2 * i} 0 R" for i in range(len(pages)))
+    kids = " ".join(f"{5 + 2 * i} 0 R" for i in range(len(contents)))
     font = "<< /Type /Font /Subtype /Type1 /BaseFont /%s /Encoding /WinAnsiEncoding >>"
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
-        f"<< /Type /Pages /Kids [{kids}] /Count {len(pages)} >>".encode(),
+        f"<< /Type /Pages /Kids [{kids}] /Count {len(contents)} >>".encode(),
         (font % "Courier").encode(),
         (font % "Courier-Bold").encode(),
     ]
-    for i, lines in enumerate(pages):
-        content = _page_content(lines, f"Page {i + 1} of {len(pages)}")
+    for i, content in enumerate(contents):
+        content += _footer(i + 1, len(contents))
         objects.append(
             f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {PAGE_WIDTH} {PAGE_HEIGHT}]"
             f" /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >>"
