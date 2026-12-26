@@ -181,6 +181,8 @@ temporary names and renamed into place only when both are complete.
 python scripts/run_benchmarks.py            # all ISCAS'85 circuits -> results/benchmarks.csv, .md
 python scripts/compare_random.py            # coverage-vs-patterns graphs, random-only vs ATPG
 python scripts/check_atpg.py benchmarks/c432.bench   # independent re-check of every verdict
+python scripts/tail_and_seeds.py --seeds 10  # do the results depend on the seed? (--no-tail: without the random tail)
+python scripts/sat_check.py                 # SAT check that no detectable fault is missed; needs pip install -e ".[sat]"
 python scripts/checkpoint2.py               # c432 and c499 against the reference counts
 python scripts/demo.py                      # short demo: c17, a broken netlist, a large circuit
 ```

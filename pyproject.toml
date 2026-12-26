@@ -16,6 +16,7 @@ fata-g = "fatag.cli:main"
 [project.optional-dependencies]
 dev = ["pytest>=7", "ruff>=0.8"]
 bench = ["matplotlib>=3.8"]
+sat = ["python-sat==1.9.dev27"]
 
 [tool.setuptools]
 packages = ["fatag"]

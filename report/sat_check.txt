@@ -1,0 +1,11 @@
+   c17: 0 not detected, 0 of them redundant; control: 22 of 22 detected faults testable; 0.0 s
+  c432: 4 not detected, 4 of them redundant; control: 200 of 200 detected faults testable; 0.2 s
+  c499: 8 not detected, 8 of them redundant; control: 200 of 200 detected faults testable; 0.2 s
+  c880: 0 not detected, 0 of them redundant; control: 200 of 200 detected faults testable; 0.4 s
+ c1355: 8 not detected, 8 of them redundant; control: 200 of 200 detected faults testable; 0.6 s
+ c1908: 9 not detected, 9 of them redundant; control: 200 of 200 detected faults testable; 0.7 s
+ c2670: 117 not detected, 117 of them redundant; control: 200 of 200 detected faults testable; 1.3 s
+ c3540: 137 not detected, 137 of them redundant; control: 200 of 200 detected faults testable; 2.9 s
+ c5315: 59 not detected, 59 of them redundant; control: 200 of 200 detected faults testable; 2.4 s
+ c7552: 131 not detected, 131 of them redundant; control: 200 of 200 detected faults testable; 4.0 s
+ c6288: 34 not detected, 34 of them redundant; control: 200 of 200 detected faults testable; 442.0 s
