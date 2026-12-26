@@ -8,6 +8,10 @@ generates (or simulates) test vectors and writes a text report plus a JSON
 companion. A small window does the same with a few clicks and saves the
 report as a PDF.
 
+## Demo
+
+[![Watch the FaTA-G demo](docs/demo.png)](docs/demo.mp4)
+
 ## Install
 
 Python 3.11 or newer. From the repository root, in a virtual environment:
