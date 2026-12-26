@@ -3,13 +3,15 @@
 - coverage_curve: how many faults are detected after each test vector.
 - fault_effect: how one fault changes the circuit under one vector.
 - layout: where to draw each gate and wire of a small circuit.
+- gate_shape: the outline of the standard symbol of each gate type.
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
-from fatag.model import Circuit, Fault, LineKind, Result, Vector
+from fatag.model import Circuit, Fault, GateType, LineKind, Result, Vector
 from fatag.sim2 import eval_gate, pack, simulate_words
 
 
@@ -158,3 +160,67 @@ def layout(circuit: Circuit) -> Layout:
             columns[c].sort(key=average)
             spread(c)
     return Layout(place, len(columns), rows)
+
+
+# Gate symbols, in pixels around the middle of the gate. x grows to the right,
+# y grows down (as on a Tk canvas). Inputs enter on the left.
+HALF_HEIGHT = 18
+BACK = -24  # left edge of the body
+TIP = 20  # right end of the body
+BUBBLE = 4  # radius of the circle that means "inverted"
+CURVE_STEPS = 12
+Point = tuple[float, float]
+
+
+@dataclass(slots=True)
+class GateShape:
+    body: list[Point]  # closed outline
+    extra: list[Point]  # second back curve of XOR and XNOR, else empty
+    inverted: bool  # draw a bubble at the tip
+    left: float  # where the inputs enter, at the top and bottom of the body
+    hollow: float  # how far the back curves in at mid-height; 0 if it is flat
+
+    def input_x(self, y: float) -> float:
+        """x where an input wire at height y touches the symbol."""
+        return self.left + self.hollow * (1 - (y / HALF_HEIGHT) ** 2)
+
+    @property
+    def output_x(self) -> float:
+        return TIP + (2 * BUBBLE if self.inverted else 0)
+
+
+def _curve(start: Point, control: Point, end: Point) -> list[Point]:
+    """Points on a quadratic Bezier curve, both ends included."""
+    points = []
+    for i in range(CURVE_STEPS + 1):
+        t = i / CURVE_STEPS
+        a, b, c = (1 - t) ** 2, 2 * t * (1 - t), t**2
+        x, y = (
+            a * p + b * q + c * r for p, q, r in zip(start, control, end, strict=True)
+        )
+        points.append((x, y))
+    return points
+
+
+def gate_shape(kind: GateType) -> GateShape:
+    """The standard (distinctive-shape) symbol of a gate type."""
+    h = HALF_HEIGHT
+    inverted = kind in (GateType.NAND, GateType.NOR, GateType.XNOR, GateType.NOT)
+    if kind in (GateType.NOT, GateType.BUFF):
+        return GateShape([(BACK, -h), (TIP, 0), (BACK, h)], [], inverted, BACK, 0)
+    if kind in (GateType.AND, GateType.NAND):
+        arc = []
+        for i in range(2 * CURVE_STEPS + 1):
+            angle = math.pi * (i / (2 * CURVE_STEPS) - 0.5)
+            arc.append((TIP - h + h * math.cos(angle), h * math.sin(angle)))
+        return GateShape([(BACK, -h), *arc, (BACK, h)], [], inverted, BACK, 0)
+    # OR, NOR, XOR, XNOR: a hollow back and two curves that meet at the tip.
+    hollow = 6
+    back = _curve((BACK, h), (BACK + 2 * hollow, 0), (BACK, -h))
+    top = _curve((BACK, -h), (6, -h), (TIP, 0))
+    bottom = _curve((TIP, 0), (6, h), (BACK, h))
+    body = [*top, *bottom[1:], *back[1:-1]]
+    if kind in (GateType.XOR, GateType.XNOR):
+        extra = [(x - 6, y) for x, y in back]
+        return GateShape(body, extra, inverted, BACK - 6, hollow)
+    return GateShape(body, [], inverted, BACK, hollow)

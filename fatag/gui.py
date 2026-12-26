@@ -27,11 +27,11 @@ from fatag.cli import (
 )
 from fatag.coverage import compute_coverage
 from fatag.faultsim import run_fault_simulation
-from fatag.model import Fault, FaultStatus, LineKind, NetlistError, Result
+from fatag.model import Fault, FaultStatus, GateType, LineKind, NetlistError, Result
 from fatag.pdf import summary_text, text_to_pdf
 from fatag.report import NO_VECTOR, fault_name, render, vector_name
 from fatag.selfcheck import check_report
-from fatag.view import coverage_curve, fault_effect, layout
+from fatag.view import BUBBLE, TIP, coverage_curve, fault_effect, gate_shape, layout
 
 try:
     import tkinter as tk
@@ -41,8 +41,11 @@ except ImportError:  # no Tk here: everything except the window still works
 
 TIME_LIMIT = "300"  # CPU seconds: the 60 s budget x 5 for Python (spec §9.3)
 DRAW_GATES = 40  # a larger circuit is shown as the fault's path only
+COLUMN, ROW = 125, 66  # pixels between two gates in the drawing
+REACH = 34  # wires end this far left and right of the middle of a gate
 
 INK, MUTED, GRID, PAPER = "#191919", "#666666", "#e7e7e7", "#ffffff"
+WIRE = "#8a8a8a"
 BLUE, RED = "#257de0", "#dc3c3d"  # the coverage line; the fault effect
 
 
@@ -552,31 +555,75 @@ class App:
             self.drawing.xview_moveto(0)
             self.drawing.yview_moveto(0)
 
-    def _box(self, x: float, y: float, title: str, name: str, changed: bool) -> None:
-        color = RED if changed else MUTED
+    def _symbol(
+        self,
+        x: float,
+        y: float,
+        kind: GateType,
+        name: str,
+        changed: bool,
+        pins: list[tuple[float, bool]],
+    ) -> None:
+        """One gate with its name below, or an input terminal.
+
+        pins: for each gate input, its height and whether the fault changes it.
+        """
         c = self.drawing
-        c.create_rectangle(
-            x - 34, y - 18, x + 34, y + 18, fill=PAPER, outline=color, width=2
-        )
-        c.create_text(x, y - 7, text=title, fill=MUTED, font=("", 8))
-        c.create_text(x, y + 7, text=name, fill=INK, font=("", 9, "bold"))
+        color = RED if changed else INK
+        width = 2 if changed else 1
+        bold = ("", 9, "bold")
+        if kind is GateType.INPUT:
+            c.create_line(x + 26, y, x + REACH, y, fill=color, width=width)
+            c.create_oval(
+                x + 18, y - 4, x + 26, y + 4, fill=PAPER, outline=color, width=2
+            )
+            c.create_text(x + 12, y, text=name, anchor="e", fill=INK, font=bold)
+            return
+        shape = gate_shape(kind)
+        for pin_y, pin_changed in pins:
+            c.create_line(
+                x - REACH,
+                pin_y,
+                x + shape.input_x(pin_y - y),
+                pin_y,
+                fill=RED if pin_changed else INK,
+                width=2 if pin_changed else 1,
+            )
+        c.create_line(x + shape.output_x, y, x + REACH, y, fill=color, width=width)
+        body = [value for px, py in shape.body for value in (x + px, y + py)]
+        c.create_polygon(*body, fill=PAPER, outline=color, width=2)
+        if shape.extra:
+            back = [value for px, py in shape.extra for value in (x + px, y + py)]
+            c.create_line(*back, fill=color, width=2)
+        if shape.inverted:
+            left = x + TIP
+            c.create_oval(
+                left,
+                y - BUBBLE,
+                left + 2 * BUBBLE,
+                y + BUBBLE,
+                fill=PAPER,
+                outline=color,
+                width=2,
+            )
+        c.create_text(x, y + 28, text=name, fill=INK, font=bold)
 
     def draw_path(self, effect) -> None:
         """A large circuit: only the gates the fault effect goes through."""
         circuit = self.result.circuit
         for i, net_id in enumerate(effect.path):
             net = circuit.nets[net_id]
-            x = 40 + 125 * i
+            x = 40 + COLUMN * i
             if i:
                 self.drawing.create_line(
-                    x - 91, 40, x - 34, 40, fill=RED, width=2, arrow="last"
+                    x - COLUMN + REACH, 40, x - REACH, 40, fill=RED, width=2
                 )
-            kind = "INPUT" if net.is_pi else circuit.gates[net.driver].type.value
+            kind = GateType.INPUT if net.is_pi else circuit.gates[net.driver].type
             changed = effect.good[net_id] != effect.faulty[net_id]
-            self._box(x, 40, kind, net.name, changed)
-            self._value(x + 34, 14, effect.good[net_id], effect.faulty[net_id])
+            self._symbol(x, 40, kind, net.name, changed, [(40, True)] if i else [])
+            self._value(x + REACH, 14, effect.good[net_id], effect.faulty[net_id])
         self.drawing.create_text(
-            6, 80, text="1/0 = correct value / value with the fault", anchor="w"
+            6, 90, text="1/0 = correct value / value with the fault", anchor="w"
         )
 
     def _value(self, x: float, y: float, good: int, faulty: int) -> None:
@@ -599,18 +646,18 @@ class App:
 
         def at(node) -> tuple[float, float]:
             column, row = plan.place[node]
-            return 45 + 125 * column, 35 + 58 * row
+            return 45 + COLUMN * column, 35 + ROW * row
 
         def wire(net: int, target, end: tuple[float, float], changed: bool) -> None:
             x, y = at(("net", net))
-            points = [(x + 34, y)]
+            points = [(x + REACH, y)]
             for node in plan.wire(circuit, net, target)[1:-1]:
                 bx, by = at(node)
-                points += [(bx - 34, by), (bx + 34, by)]
+                points += [(bx - REACH, by), (bx + REACH, by)]
             points.append(end)
             c.create_line(
                 *(value for point in points for value in point),
-                fill=RED if changed else "#c2c2c2",
+                fill=RED if changed else WIRE,
                 width=2 if changed else 1,
             )
 
@@ -621,6 +668,7 @@ class App:
                 )
 
         marks = []  # drawn last, so nothing covers them
+        pins: dict[int, list[tuple[float, bool]]] = {}  # gate -> its input pins
         for gate in circuit.gates:
             target = ("net", gate.output)
             x, y = at(target)
@@ -629,7 +677,8 @@ class App:
                 changed = effect is not None and effect.pin_differs(
                     circuit, gate.id, pin
                 )
-                wire(net, target, (x - 34, pin_y), changed)
+                wire(net, target, (x - REACH, pin_y), changed)
+                pins.setdefault(gate.id, []).append((pin_y, changed))
                 if line.sink == (gate.id, pin):
                     marks.append((x - 44, pin_y))
         for po in circuit.pos:
@@ -638,19 +687,24 @@ class App:
             if line.kind is LineKind.PO_BRANCH and line.net == po:
                 marks.append((x - 44, y))
                 changed = effect is not None
-            wire(po, ("po", po), (x - 34, y), changed)
-            c.create_text(
-                x - 28, y, text="output", anchor="w", fill=RED if changed else MUTED
+            wire(po, ("po", po), (x - REACH, y), changed)
+            color = RED if changed else INK
+            c.create_oval(
+                x - REACH, y - 4, x - 26, y + 4, fill=PAPER, outline=color, width=2
             )
+            c.create_text(x - 20, y, text="output", anchor="w", fill=color)
         for net in circuit.nets:
             x, y = at(("net", net.id))
-            kind = "INPUT" if net.is_pi else circuit.gates[net.driver].type.value
+            kind = GateType.INPUT if net.is_pi else circuit.gates[net.driver].type
             changed = (
                 effect is not None and effect.good[net.id] != effect.faulty[net.id]
             )
-            self._box(x, y, kind, net.name, changed)
+            gate_pins = [] if net.is_pi else pins[net.driver]
+            self._symbol(x, y, kind, net.name, changed, gate_pins)
             if effect is not None:
-                self._value(x + 34, y - 26, effect.good[net.id], effect.faulty[net.id])
+                above = 14 if net.is_pi else 26
+                good, faulty = effect.good[net.id], effect.faulty[net.id]
+                self._value(x + REACH, y - above, good, faulty)
         if line.kind is LineKind.STEM:
             x, y = at(("net", line.net))
             marks.append((x + 44, y))
@@ -661,7 +715,7 @@ class App:
             note += (
                 " Red = wrong because of the fault. 1/0 = correct value / wrong value."
             )
-        bottom = 35 + 58 * math.ceil(plan.rows)
+        bottom = 35 + ROW * math.ceil(plan.rows)
         c.create_text(11, bottom, text=note, anchor="w", fill=INK)
 
 

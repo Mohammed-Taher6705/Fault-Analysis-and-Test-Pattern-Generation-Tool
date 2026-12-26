@@ -8,9 +8,16 @@ import pytest
 
 from fatag.cli import UsageError
 from fatag.gui import analyse, describe, error_text, save_pdf, tiles
-from fatag.model import FaultStatus, LineKind, NetlistError
+from fatag.model import FaultStatus, GateType, LineKind, NetlistError
 from fatag.pdf import CHARS_PER_LINE, split_pages, text_to_pdf
-from fatag.view import coverage_curve, fault_effect, layout
+from fatag.view import (
+    HALF_HEIGHT,
+    TIP,
+    coverage_curve,
+    fault_effect,
+    gate_shape,
+    layout,
+)
 
 BENCHMARKS = Path("benchmarks")
 
@@ -131,3 +138,16 @@ def test_output_tap_fault(tmp_path):
     for fault in taps:
         vector = result.vectors[result.detected_by[fault.id][0]]
         assert fault_effect(circuit, fault, vector).path == [circuit.net_by_name["b"]]
+
+
+@pytest.mark.parametrize("kind", [k for k in GateType if k is not GateType.INPUT])
+def test_every_gate_type_has_its_own_symbol(kind):
+    shape = gate_shape(kind)
+    assert shape.inverted == (kind.value in ("NAND", "NOR", "XNOR", "NOT"))
+    assert bool(shape.extra) == (kind.value in ("XOR", "XNOR"))
+    assert max(x for x, _y in shape.body) == pytest.approx(TIP)
+    assert {abs(y) for _x, y in shape.body if abs(y) > HALF_HEIGHT} == set()
+    for x, y in shape.extra or [p for p in shape.body if p[0] < 0]:
+        assert shape.input_x(y) <= x + 0.01  # a wire never enters the body
+    others = [gate_shape(k) for k in GateType if k not in (kind, GateType.INPUT)]
+    assert shape not in others
